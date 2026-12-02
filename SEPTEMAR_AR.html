@@ -873,7 +873,9 @@ $('iosYon').onclick = () => { iosYon = (iosYon + 1) % IOS_YONLER.length; try { l
    ===================================================================== */
 const SLAM_URL = 'https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js';
 let slamSoz = null, slam = null, slamDurum = 'LIMITED', slamKare = 0, slamKamera = '-', slamBekci = null, slamHataVar = false;
-function tani() { $('tani').textContent = slam || slamKamera !== '-' ? `motor: kamera ${slamKamera} · takip ${slamDurum} · kare ${slamKare}` : ''; }
+const TARAYICI = /SamsungBrowser/.test(navigator.userAgent) ? 'Samsung Internet' : /CriOS/.test(navigator.userAgent) ? 'Chrome (iOS)' : /Chrome/.test(navigator.userAgent) ? 'Chrome' : /Safari/.test(navigator.userAgent) ? 'Safari' : 'diğer';
+let slamQrGoruldu = 0;
+function tani() { $('tani').textContent = slam || slamKamera !== '-' ? `motor: kamera ${slamKamera} · takip ${slamDurum} · kare ${slamKare} · QR görüldü ${slamQrGoruldu} · ${TARAYICI}` : ''; }
 function slamYukle() {
   if (slamSoz) return slamSoz;
   slamSoz = new Promise((ok, hata) => {
@@ -894,7 +896,7 @@ async function slamBaslat() {
   const cvs = document.createElement('canvas'); cvs.id = 'slamCanvas'; cvs.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
   cvs.width = Math.round(innerWidth * Math.min(devicePixelRatio, 2)); cvs.height = Math.round(innerHeight * Math.min(devicePixelRatio, 2));
   ar.insertBefore(cvs, $('nisan'));
-  xrModu = true; slamDurum = 'LIMITED'; slamKare = 0; slamKamera = 'başlıyor'; slamHataVar = false; sifirla(); tani();
+  xrModu = true; slamDurum = 'LIMITED'; slamKare = 0; slamQrGoruldu = 0; slamKamera = 'başlıyor'; slamHataVar = false; sifirla(); tani();
   clearTimeout(slamBekci); slamBekci = setTimeout(() => { if (slamKare === 0) slamHata(`kamera görüntüsü gelmedi (kamera: ${slamKamera})`); }, 15000); mesaj('Kamera açılıyor… Telefonu yavaşça biraz sağa sola gezdirin.');
   XR8.XrController.configure({ scale: 'absolute' });
   XR8.Threejs.configure({ renderCameraTexture: true });
@@ -925,8 +927,9 @@ async function slamBaslat() {
 function slamKareIsle() {
   slamKare++;
   if (!slam) return;
-  if (slamDurum !== 'NORMAL') { if (!kilitli && slamKare % 30 === 0) mesaj('Ortamı tanıyor… telefonu yavaşça sağa sola gezdirin, sonra QR\'ı ortalayın.'); return; }
-  const tara = !kilitli || duzeltModu ? slamKare % 3 === 0 : slamKare % 12 === 0;
+  const hazir = slamDurum === 'NORMAL';
+  if (!hazir && !kilitli && slamKare % 45 === 0) mesaj('Ortamı tanıyor… Telefonu önce zemine doğru tutup yavaşça sağa sola gezdirin, sonra duvardaki QR\'ı ortalayın.');
+  const tara = !kilitli || duzeltModu ? slamKare % 4 === 0 : slamKare % 12 === 0;
   if (!tara) return;
   const { XR8, xc, xr, qs, qc, qm, quad } = slam, tex = XR8.Threejs.xrScene().cameraTexture;
   if (!tex) return;
@@ -937,7 +940,9 @@ function slamKareIsle() {
   const sn = qrBul(new Uint8ClampedArray(slam.buf.buffer), w, h);
   if (!sn) { if (++basarisiz % 10 === 0) cevir = !cevir; return; }
   basarisiz = 0;
+  slamQrGoruldu++; tani();
   if (sn.kucuk) { if (!kilitli) mesaj('QR görüldü — biraz daha yaklaşın.'); return; }
+  if (!hazir) { if (!kilitli) mesaj('QR görüldü ama ortam henüz tanınmadı: telefonu zemine doğru tutup yavaşça gezdirin, sonra QR\'a dönün.'); return; }
   const tani = qrTani(sn.kod); if (!tani) return;
   xc.updateMatrixWorld(true);
   const P = xc.projectionMatrix.elements, K = { fx: P[0] * w / 2, fy: P[5] * h / 2, cx: (1 - P[8]) * w / 2, cy: (1 + P[9]) * h / 2 };
@@ -968,6 +973,7 @@ let xrVar = false;
   if (IOS && QL) { $('arBaslat').textContent = 'Hızlı kamera görünümü (gezinmesiz)'; $('arBaslat').className = 'ikincil'; }
   durum($('cihazDurum'), xrVar ? 'Tam AR (Google AR): QR bir kez okunur, kabin sabitlenir, içinde gezilir.' : 'Uygulamanın kendi AR takibi kullanılacak: QR bir kez okunur, kabin sabitlenir, içinde gezilir.', 'ok');
   if (!xrVar) slamYukle().catch(() => {});   // motoru önceden indir
+  if (TARAYICI === 'Samsung Internet') durum($('cihazDurum'), 'Sayfa Samsung Internet\'te açıldı. AR için Chrome gerekiyor: sağ alttaki menüden "Diğer tarayıcıda aç" → Chrome seçin.', 'uyari');
 })();
 $('arBaslat').onclick = async () => {
   const izinler = [];
