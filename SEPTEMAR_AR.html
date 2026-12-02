@@ -169,6 +169,8 @@
       </div>
       <div class="not">Yayın adresi (QR'ın açacağı sayfa, https://…/SEPTEMAR_AR.html)</div>
       <input type="text" id="edAdres" placeholder="https://septemar-mobilya.github.io/NB84/SEPTEMAR_AR.html">
+      <button class="kucuk ikincil" id="veriAlBtn" style="align-self:flex-start">Yayındaki dosyadan verileri al</button>
+      <div class="not">Uygulamanın yeni sürümüne geçerken: plan, kabin yerleşimleri ve QR'lar yukarıdaki adresteki dosyadan aktarılır.</div>
     </div>
 
     <div class="kart">
@@ -473,7 +475,15 @@ function olcumEkle(kod, m, boy) {
         $('duzeltBtn').style.display = diger ? '' : 'none';
         mesaj('✔ Kabin sabitlendi, içinde gezebilirsiniz.' + (diger ? ' Daha hassas yön için kabindeki başka bir QR\'a gidip "2. QR ile düzelt"e basın.' : ''));
       }
-    } else mesaj(`${kod === '__ESKI__' ? 'QR' : kod} görüldü — model QR kadrajda kaldıkça yerinde durur.`);
+    } else {
+      ilerleme(Math.min(1, dizi.length / 5));
+      if (dizi.length >= 5) {   // kamera modu: sabitle (jiroskopla döndürmeyi takip et)
+        const ilk = !kamKilit; kamKilit = { M0: kok.matrix.clone(), Q0: devQ ? devQ.clone() : null };
+        if (ilk) { $('nisan').style.display = 'none';
+          mesaj(kamKilit.Q0 ? '✔ Kabin sabitlendi. Telefonu çevirebilirsiniz, kabin yerinde kalır. Yürüdükçe kayma olabilir; QR\'a tekrar bakınca kendini düzeltir.'
+                            : '✔ Kabin sabitlendi (bu telefonda jiroskop okunamadı, telefonu çevirince kabin ekranla birlikte döner).'); }
+      } else mesaj(`${kod === '__ESKI__' ? 'QR' : kod} okunuyor… telefonu sabit tutun.`);
+    }
   } else if (kilitli && duzeltModu && kod !== anaKod) {
     ilerleme(dizi.length / DUZELT_HEDEF); mesaj(`${kod} ölçülüyor… ${dizi.length}/${DUZELT_HEDEF}`);
     if (dizi.length >= DUZELT_HEDEF) { duzeltModu = false; yonDuzelt(kod, ortalama(dizi).p); }
@@ -500,7 +510,7 @@ function yonDuzelt(kod2, p2) {
 }
 const qrDunyaMerkez = () => new THREE.Vector3().setFromMatrixPosition(qrDunya);
 function sifirla() {
-  olc = {}; kilitli = false; duzeltModu = false; qrDunya = null; anaKod = null; C = new THREE.Matrix4();
+  kamKilit = null; olc = {}; kilitli = false; duzeltModu = false; qrDunya = null; anaKod = null; C = new THREE.Matrix4();
   kok.visible = false; qrCerceve.visible = false; $('nisan').style.display = ''; $('duzeltBtn').style.display = 'none'; ilerleme(0);
   mesaj('QR aranıyor… Duvardaki QR\'ı ekranın ortasına alın (40–80 cm).');
 }
@@ -576,6 +586,15 @@ async function xrBaslat() {
 }
 
 /* ---- MOD 2: Kamera (iPhone vb.) ---- */
+// jiroskop: telefonun dönüşü (kamera modu için)
+let devQ = null, kamKilit = null;
+const _zee = new THREE.Vector3(0, 0, 1), _eu = new THREE.Euler(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2);
+addEventListener('deviceorientation', e => {
+  if (e.alpha == null) return; const r = THREE.MathUtils.degToRad;
+  const yon = r((screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0);
+  devQ ||= new THREE.Quaternion();
+  _eu.set(r(e.beta), r(e.alpha), -r(e.gamma), 'YXZ'); devQ.setFromEuler(_eu).multiply(_q1).multiply(_q0.setFromAxisAngle(_zee, -yon));
+});
 let akis = null, kamCanvas = null, kamCtx = null, kamCalisiyor = false, kamK = null, sonGorulme = 0;
 async function kameraBaslat() {
   akis = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -606,7 +625,15 @@ function kameraDongu() {
       const tani = qrTani(s.kod);
       if (tani) { const m = qrPose(s.corners, tani.boy, { fx: kamK.fx * o, fy: kamK.fy * o, cx: kamK.cx * o, cy: kamK.cy * o }); if (m) { olcumEkle(s.kod, m, tani.boy); sonGorulme = performance.now(); } }
     }
-    if (performance.now() - sonGorulme > 1500) { kok.visible = false; qrCerceve.visible = false; olc = {}; anaKod = null; }
+    const gecen = performance.now() - sonGorulme;
+    if (gecen > 300) {
+      qrCerceve.visible = false;
+      if (kamKilit) {   // QR görünmüyor ama kabin sabit: telefonun dönüşünü uygula
+        kok.matrix.copy(kamKilit.Q0 && devQ ? new THREE.Matrix4().makeRotationFromQuaternion(devQ.clone().invert().multiply(kamKilit.Q0)).multiply(kamKilit.M0) : kamKilit.M0);
+        kok.matrixWorldNeedsUpdate = true; kok.visible = true;
+        if (gecen > 1500) { olc = {}; }   // QR tekrar görülünce taze ölçüm
+      } else if (gecen > 1500) { kok.visible = false; olc = {}; anaKod = null; }
+    }
   }
   renderer.render(scene, camera); requestAnimationFrame(kameraDongu);
 }
@@ -619,6 +646,7 @@ let xrVar = false;
   durum($('cihazDurum'), xrVar ? 'Bu cihaz tam AR destekliyor: QR bir kez okunur, kabinde serbest gezilir.' : 'Bu cihazda tam AR yok (ör. iPhone): model, QR kadrajda kaldıkça yerinde görünür.', xrVar ? 'ok' : 'uyari');
 })();
 $('arBaslat').onclick = async () => {
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(() => {}); } catch (e) {}
   $('giris').style.display = 'none';
   try {
     if (xrVar) { try { await xrBaslat(); return; } catch (e) { console.warn('WebXR açılamadı', e); } }
@@ -635,7 +663,7 @@ let planImg = null, vek = null, hoverSnap = null, gz = { z: 1, ox: 0, oy: 0 }, m
 let edKabinId = VERI.kabinler[0]?.id || null;
 const edModeller = {}, sahneOnbellek = {};   // kabin id → {ust: canvas, minX, minZ, mmpp, durum}
 
-$('editorAc').onclick = () => { $('giris').style.display = 'none'; $('editor').style.display = 'block'; edBaslat(); };
+$('editorAc').onclick = () => { $('giris').style.display = 'none'; $('editor').style.display = 'block'; edBaslat(); if (!VERI.plan && VERI.yayinAdresi && location.href.split('?')[0] !== VERI.yayinAdresi.split('?')[0]) veriAl(true); };
 $('edKapat').onclick = () => { $('editor').style.display = 'none'; $('giris').style.display = 'flex'; };
 
 function edMesaj(t) { $('edMesaj').textContent = t; }
@@ -648,6 +676,23 @@ function edBaslat() {
   kabinListesi(); qrListesi();
   VERI.kabinler.forEach(k => edModelHazirla(k));
 }
+async function veriAl(sor) {
+  const adres = ($('edAdres').value || VERI.yayinAdresi || '').split('?')[0];
+  if (!adres) { alert('Önce yayın adresini yazın.'); return; }
+  if (sor && !confirm('Bu dosyada plan yok. Yayındaki dosyadan (' + adres + ') plan, kabin yerleşimleri ve QR\'lar alınsın mı?')) return;
+  edMesaj('Yayındaki veriler alınıyor…');
+  try {
+    const t = await fetch(adres + '?v=' + Date.now(), { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
+    const bas = '<script id="SEPTEMAR_VERI" type="application/json">', i = t.indexOf(bas), j = t.indexOf('</' + 'script>', i);
+    if (i < 0 || j < 0) throw new Error('dosyada veri bölümü yok');
+    const yeni = JSON.parse(t.slice(i + bas.length, j));
+    Object.keys(VERI).forEach(k => delete VERI[k]); Object.assign(VERI, yeni); VERI.kabinler ||= []; VERI.qrlar ||= [];
+    planImg = null; vek = null; Object.keys(edModeller).forEach(k => delete edModeller[k]); Object.keys(sahneOnbellek).forEach(k => delete sahneOnbellek[k]);
+    edKabinId = VERI.kabinler[0]?.id || null; edBaslat();
+    edMesaj(`✔ Alındı: ${VERI.kabinler.length} kabin, ${VERI.qrlar.length} QR${VERI.plan ? ', plan ' + VERI.plan.ad : ''}. Şimdi KAYDET ile yeni sürümü indirin.`);
+  } catch (e) { edMesaj('Veriler alınamadı: ' + e.message); }
+}
+$('veriAlBtn').onclick = () => veriAl(false);
 $('edTekne').oninput = () => VERI.tekne = $('edTekne').value.trim();
 $('edAdres').oninput = () => VERI.yayinAdresi = $('edAdres').value.trim();
 
