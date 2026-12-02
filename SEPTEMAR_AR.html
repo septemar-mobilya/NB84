@@ -115,7 +115,8 @@
     <button id="iosAr" style="display:none" disabled="">AR'da Aç — kabinde gez (iPhone)</button>
     <div id="iosDurum" class="not" style="display:none"></div>
     <button id="arBaslat" disabled="">AR'ı Başlat</button>
-    <button class="ikincil kucuk" id="iosYon" style="display:none;align-self:flex-start">Kabin yanlış yönde geldiyse: yönü değiştir</button>
+    <div class="sira"><button class="ikincil kucuk" id="iosTest" style="display:none" disabled="">Test: QR'a kutu koy</button>
+    <button class="ikincil kucuk" id="iosYon" style="display:none">Kabin yanlış yönde geldiyse: yönü değiştir</button></div>
     <div class="not">Duvardaki QR'ı ekranın ortasına alın, <b>40–80 cm</b> uzaktan ve olabildiğince karşıdan tutun.
       Uygulama QR'ı 20 kez ölçüp ortalamasını alır ve kabini sabitler. Android'de sonra kabinin içinde gezebilirsiniz.
       Kabinde ikinci bir QR varsa <b>"2. QR ile düzelt"</b> ile yönü daha da hassaslaştırın.</div>
@@ -257,8 +258,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { USDZExporter } from 'three/addons/exporters/USDZExporter.js';
-import { unzipSync, zipSync, strToU8, strFromU8 } from 'three/addons/libs/fflate.module.js';
+import { zipSync, strToU8 } from 'three/addons/libs/fflate.module.js';
 
 const $ = id => document.getElementById(id);
 const VERI = JSON.parse($('SEPTEMAR_VERI').textContent);
@@ -369,7 +369,7 @@ async function arModelYukle(url) {
     const kb0 = kabinBul(kabin.id); if (kb0 && kb0.dosemeMm == null) kb0.dosemeMm = kabin.dosemeMm;
     QRLAR = kabinQrlari();
     if (!Object.keys(QRLAR).length) { eskiT = new THREE.Matrix4(); QRLAR = kabinQrlari(); }
-    model.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.transparent = true; m.opacity = +$('seffaf').value; }); });
+    model.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.userData.asilOpak === undefined) { m.userData.asilOpak = m.transparent ? m.opacity : 1; } m.transparent = true; m.opacity = +$('seffaf').value; }); });
     kok.add(model);
     const nQr = Object.keys(QRLAR).filter(k => k !== '__ESKI__').length;
     durum($('modelDurum'), `Model hazır — ${fmt(boy.x)} × ${fmt(boy.y)} × ${fmt(boy.z)} mm${carpan !== 1 ? ' (mm birimli GLB)' : ''} · bu kabinde ${nQr} QR`, nQr ? 'ok' : 'uyari');
@@ -675,37 +675,140 @@ function zipHizali(files) { // USDZ: sıkıştırmasız, 64 bayt hizalı
   }
   return zipSync(files, { level: 0 });
 }
+// USDA yazıcı: dokular JPEG olarak korunur, aynı malzemeli parçalar birleşir,
+// sadece görünmeyen donanım (menteşe, bağlantı, vida, ray, mekanizma) atlanır.
+const GIZLI_DONANIM = /MENTESE|MENTEŞE|FASTMOUNT|(^|[_\s-])D[İIi]Ş\d*([_\s-]|$)|V[İI]DA|TANDEM|MANDAL|SWOODBox|ÇIT_ÇIT|MEKAN[İI]ZMA/i;
+function gizliDonanim(o) { if (GIZLI_DONANIM.test(o.name || '')) return true; let g = false; o.traverseAncestors(a => { if (a.name && GIZLI_DONANIM.test(a.name)) g = true; }); return g; }
+async function dokuJpg(tex) {
+  const im = tex.image, c = document.createElement('canvas'), olc = Math.min(1, 2048 / Math.max(im.width, im.height));
+  c.width = Math.max(1, Math.round(im.width * olc)); c.height = Math.max(1, Math.round(im.height * olc)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+  return new Uint8Array(await (await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.85))).arrayBuffer());
+}
+async function usdaGovde(kok0, donus, filtre, files) {
+  const gr = new Map(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), M = new THREE.Matrix4(), uv = new THREE.Vector2();
+  const r4 = x => Math.round(x * 1e4) / 1e4, r2 = x => Math.round(x * 100) / 100;
+  kok0.traverse(o => {
+    if (!o.isMesh || !o.visible) return; let gorunur = true; o.traverseAncestors(a => { if (a.visible === false && a !== kok) gorunur = false; }); if (!gorunur) return;
+    if (filtre && gizliDonanim(o)) return;
+    const g = o.geometry, m = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (!gr.has(m.uuid)) gr.set(m.uuid, { m, P: [], N: [], S: [], I: [], n: 0 });
+    const G = gr.get(m.uuid); M.multiplyMatrices(donus, o.matrixWorld); nm.getNormalMatrix(M);
+    const pa = g.attributes.position, na = g.attributes.normal, ua = g.attributes.uv, dok = m.map && m.map.image ? m.map : null;
+    if (dok) dok.updateMatrix();
+    for (let i = 0; i < pa.count; i++) {
+      v.fromBufferAttribute(pa, i).applyMatrix4(M); G.P.push('(' + r4(v.x) + ',' + r4(v.y) + ',' + r4(v.z) + ')');
+      if (na) v.fromBufferAttribute(na, i).applyMatrix3(nm).normalize(); else v.set(0, 1, 0); G.N.push('(' + r2(v.x) + ',' + r2(v.y) + ',' + r2(v.z) + ')');
+      if (dok) { if (ua) uv.fromBufferAttribute(ua, i).applyMatrix3(dok.matrix); else uv.set(0, 0); G.S.push('(' + r4(uv.x) + ',' + r4(1 - uv.y) + ')'); }
+    }
+    if (g.index) { const ia = g.index.array; for (let i = 0; i < ia.length; i++) G.I.push(ia[i] + G.n); } else for (let i = 0; i < pa.count; i++) G.I.push(i + G.n);
+    G.n += pa.count;
+  });
+  const mesh = [], mat = [], dokuAd = new Map(); let i = 0;
+  const WR = { [THREE.RepeatWrapping]: 'repeat', [THREE.ClampToEdgeWrapping]: 'clamp', [THREE.MirroredRepeatWrapping]: 'mirror' };
+  for (const G of gr.values()) {
+    const m = G.m, yol = `/Root/Scenes/Scene/Malzemeler/Mat${i}`, dok = m.map && m.map.image ? m.map : null;
+    const op = m.userData.asilOpak ?? (m.transparent ? m.opacity : 1), c = m.color || new THREE.Color(1, 1, 1);
+    mesh.push(`def Mesh "M${i}" (\n    prepend apiSchemas = ["MaterialBindingAPI"]\n)\n{\n    int[] faceVertexCounts = [${new Array(G.I.length / 3).fill(3).join(',')}]\n    int[] faceVertexIndices = [${G.I.join(',')}]\n    point3f[] points = [${G.P.join(',')}]\n    normal3f[] normals = [${G.N.join(',')}] (\n        interpolation = "vertex"\n    )\n` +
+      (dok ? `    texCoord2f[] primvars:st = [${G.S.join(',')}] (\n        interpolation = "vertex"\n    )\n` : '') +
+      `    uniform token subdivisionScheme = "none"\n    rel material:binding = <${yol}>\n}`);
+    let dokuSatir = '', renk = `color3f inputs:diffuseColor = (${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
+    if (dok) {
+      if (!dokuAd.has(dok.uuid)) { const ad = `dokular/d${dokuAd.size}.jpg`; dokuAd.set(dok.uuid, ad); files[ad] = await dokuJpg(dok); }
+      renk = `color3f inputs:diffuseColor.connect = <${yol}/Doku.outputs:rgb>`;
+      dokuSatir = `\n    def Shader "StOku"\n    {\n        uniform token info:id = "UsdPrimvarReader_float2"\n        token inputs:varname = "st"\n        float2 outputs:result\n    }\n    def Shader "Doku"\n    {\n        uniform token info:id = "UsdUVTexture"\n        asset inputs:file = @${dokuAd.get(dok.uuid)}@\n        float2 inputs:st.connect = <${yol}/StOku.outputs:result>\n        float4 inputs:scale = (${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)}, 1)\n        token inputs:sourceColorSpace = "sRGB"\n        token inputs:wrapS = "${WR[dok.wrapS] || 'repeat'}"\n        token inputs:wrapT = "${WR[dok.wrapT] || 'repeat'}"\n        float3 outputs:rgb\n    }`;
+    }
+    mat.push(`def Material "Mat${i}"\n{\n    token outputs:surface.connect = <${yol}/Yuzey.outputs:surface>\n    def Shader "Yuzey"\n    {\n        uniform token info:id = "UsdPreviewSurface"\n        ${renk}\n        float inputs:roughness = ${(+(m.roughness ?? 0.6)).toFixed(2)}\n        float inputs:metallic = ${(+(m.metalness ?? 0)).toFixed(2)}\n        float inputs:opacity = ${(+op).toFixed(2)}\n        token outputs:surface\n    }${dokuSatir}\n}`);
+    i++;
+  }
+  return { mesh: mesh.join('\n'), mat: mat.join('\n') };
+}
+function usdaBelge(govde, qrCm) {
+  return `#usda 1.0
+(
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Xform "Root"
+{
+    def Scope "Scenes" (
+        kind = "sceneLibrary"
+    )
+    {
+        def Xform "Scene" (
+            prepend apiSchemas = ["Preliminary_AnchoringAPI"]
+            customData = {
+                bool preliminary_collidesWithEnvironment = 0
+                string sceneName = "Scene"
+            }
+            sceneName = "Scene"
+        )
+        {
+            token preliminary:anchoring:type = "image"
+            rel preliminary:imageAnchoring:referenceImage = </Root/Scenes/Scene/QrResmi>
+
+            def Preliminary_ReferenceImage "QrResmi"
+            {
+                uniform asset image = @qr.png@
+                uniform double physicalWidth = ${qrCm}
+            }
+
+            def Xform "Kabin"
+            {
+${govde.mesh}
+            }
+
+            def Scope "Malzemeler"
+            {
+${govde.mat}
+            }
+        }
+    }
+}
+`;
+}
+async function usdzUret(q, test) {
+  let govde; const dokular = {};
+  if (test) {   // QR boyutunda ince kutu + üstünde kırmızı "yukarı" işareti
+    const s = q.boy / 1000, g = new THREE.Group();
+    const kutu = new THREE.Mesh(new THREE.BoxGeometry(s, s, 0.01), new THREE.MeshStandardMaterial({ color: 0x2f80ed, transparent: true, opacity: 0.6 })); kutu.position.z = 0.005;
+    const ok = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.03), new THREE.MeshStandardMaterial({ color: 0xeb5757 })); ok.position.set(0, s / 2 + 0.04, 0.015);
+    g.add(kutu, ok); g.updateMatrixWorld(true);
+    govde = await usdaGovde(g, IOS_YONLER[iosYon].clone(), false, {});
+  } else {
+    kok.updateMatrixWorld(true);
+    const D = IOS_YONLER[iosYon].clone().multiply(inceMatris()).multiply(QRLAR[q.kod].T.clone().invert()).multiply(kok.matrixWorld.clone().invert());
+    govde = await usdaGovde(model, D, true, dokular);
+  }
+  const files = { 'model.usda': strToU8(usdaBelge(govde, q.boy / 10)), 'qr.png': await qrPng(qrAdres(q.kod)), ...dokular };
+  return URL.createObjectURL(new Blob([zipHizali(files)], { type: 'model/vnd.usdz+zip' }));
+}
+let iosTestUrl = null;
 async function iosHazirla() {
   if (!IOS || !QL || !model) return;
   const q = iosQr();
-  $('iosAr').style.display = ''; $('iosDurum').style.display = ''; $('iosYon').style.display = '';
+  ['iosAr', 'iosDurum', 'iosYon', 'iosTest'].forEach(id => $(id).style.display = '');
   if (!q) { $('iosAr').disabled = true; $('iosDurum').textContent = 'Bu kabin için kayıtlı QR yok.'; return; }
-  $('iosAr').disabled = true; $('iosDurum').textContent = 'iPhone AR dosyası hazırlanıyor…';
+  $('iosAr').disabled = true; $('iosTest').disabled = true; $('iosDurum').textContent = 'iPhone AR dosyası hazırlanıyor…';
+  await new Promise(r => setTimeout(r, 50));
   try {
     inceYukle(q.kod);
-    const A = IOS_YONLER[iosYon].clone().multiply(inceMatris()).multiply(QRLAR[q.kod].T.clone().invert());
-    const sahne = new THREE.Scene(), g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(A);
-    const eskiEbeveyn = model.parent; sahne.add(g); g.add(model); sahne.updateMatrixWorld(true);
-    let veri;
-    try { veri = await new USDZExporter().parse(sahne, { ar: { anchoring: { type: 'image' }, planeAnchoring: { alignment: 'vertical' } }, quickLookCompatible: true, maxTextureSize: 2048 }); }
-    finally { eskiEbeveyn.add(model); model.updateMatrixWorld(true); }
-    const files = unzipSync(veri); let usda = strFromU8(files['model.usda']);
-    const cm = q.boy / 10;
-    usda = usda.replace('def Xform "Scene" (', 'def Xform "Scene" (\n            prepend apiSchemas = ["Preliminary_AnchoringAPI"]')
-      .replace(/token preliminary:planeAnchoring:alignment = "[^"]*"/,
-        `rel preliminary:imageAnchoring:referenceImage = </Root/Scenes/Scene/QrResmi>\n\n            def Preliminary_ReferenceImage "QrResmi"\n            {\n                uniform asset image = @qr.png@\n                uniform double physicalWidth = ${cm}\n            }`);
-    files['model.usda'] = strToU8(usda); files['qr.png'] = await qrPng(qrAdres(q.kod));
-    if (iosUrl) URL.revokeObjectURL(iosUrl);
-    iosUrl = URL.createObjectURL(new Blob([zipHizali(files)], { type: 'model/vnd.usdz+zip' }));
+    if (iosUrl) URL.revokeObjectURL(iosUrl); if (iosTestUrl) URL.revokeObjectURL(iosTestUrl);
+    iosTestUrl = await usdzUret(q, true); $('iosTest').disabled = false;
+    iosUrl = await usdzUret(q, false);
+    const mb = (await (await fetch(iosUrl)).blob()).size / 1e6;
     $('iosAr').disabled = false;
-    $('iosDurum').innerHTML = `Hazır (${q.kod}${iosYon ? ', yön ' + (iosYon + 1) + '/' + IOS_YONLER.length : ''}). "AR'da Aç"a basın, sonra telefonu <b>${q.kod}</b> etiketine tutun: kabin QR'a oturur, sonra içinde gezebilirsiniz.`;
+    $('iosDurum').innerHTML = `Hazır (${q.kod}, ${mb.toFixed(1)} MB${iosYon ? ', yön ' + (iosYon + 1) + '/' + IOS_YONLER.length : ''}). "AR'da Aç"a basın, sonra telefonu <b>${q.kod}</b> etiketine tutun: kabin QR'a oturur, sonra içinde gezebilirsiniz.`;
   } catch (e) { $('iosDurum').textContent = 'iPhone AR dosyası hazırlanamadı: ' + e.message; }
 }
-$('iosAr').onclick = () => {
-  if (!iosUrl) return;
-  const a = document.createElement('a'); a.rel = 'ar'; a.href = iosUrl + '#allowsContentScaling=0';
+function quickLookAc(url) {
+  if (!url) return;
+  const a = document.createElement('a'); a.rel = 'ar'; a.href = url + '#allowsContentScaling=0';
   a.appendChild(document.createElement('img')); document.body.appendChild(a); a.click(); a.remove();
-};
+}
+$('iosTest').onclick = () => quickLookAc(iosTestUrl);
+$('iosAr').onclick = () => quickLookAc(iosUrl);
 $('iosYon').onclick = () => { iosYon = (iosYon + 1) % IOS_YONLER.length; try { localStorage.setItem('septemar_ios_yon', iosYon); } catch (e) {} iosHazirla(); };
 
 let xrVar = false;
