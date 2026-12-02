@@ -151,7 +151,7 @@
       <div class="sira" style="justify-content:center"><span id="inceDeger" class="not"></span></div>
       <div class="sira" style="justify-content:center"><button class="kucuk ikincil" id="inceSifir">Ayarı sıfırla</button><button class="kucuk ikincil" id="inceKopya">Ayar kodunu kopyala</button></div>
     </div>
-    <div class="sira"><label class="satir">Şeffaflık <input type="range" id="seffaf" min="0.15" max="1" step="0.05" value="0.75"></label></div>
+    <div class="sira"><label class="satir">Şeffaflık <input type="range" id="seffaf" min="0.15" max="1" step="0.05" value="1"></label></div>
     <div class="sira">
       <button class="ikincil" id="yenidenOku">QR'ı yeniden oku</button>
       <button class="ikincil" id="duzeltBtn" style="display:none">2. QR ile düzelt</button>
@@ -408,7 +408,8 @@ async function arModelYukle(url) {
     const kb0 = kabinBul(kabin.id); if (kb0 && kb0.dosemeMm == null) kb0.dosemeMm = kabin.dosemeMm;
     QRLAR = kabinQrlari();
     if (!Object.keys(QRLAR).length) { eskiT = new THREE.Matrix4(); QRLAR = kabinQrlari(); }
-    model.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.userData.asilOpak === undefined) { m.userData.asilOpak = m.transparent ? m.opacity : 1; } m.transparent = true; m.opacity = +$('seffaf').value; }); });
+    model.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.userData.asilOpak === undefined) { m.userData.asilOpak = m.transparent ? m.opacity : 1; } }); });
+    seffafUygula();
     kok.add(model);
     const nQr = Object.keys(QRLAR).filter(k => k !== '__ESKI__').length;
     const oz = model.userData.ozet;
@@ -447,7 +448,15 @@ $('inceKopya').onclick = async () => {
   try { await navigator.clipboard.writeText(kod); mesaj(`${anaKod} ince ayar kodu kopyalandı: ${kod}`); } catch (e) { prompt('İnce ayar kodu:', kod); }
 };
 $('inceBtn').onclick = () => { const s = $('ince').style; s.display = s.display === 'flex' ? 'none' : 'flex'; };
-$('seffaf').oninput = () => { const v = +$('seffaf').value; if (model) model.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.opacity = v); }); };
+// Saydamlık: 1'de model tamamen opak çizilir (görüntü bozulması olmaz); cam kendi saydamlığını korur
+function seffafUygula() {
+  const v = +$('seffaf').value; if (!model) return;
+  model.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+    const asil = m.userData.asilOpak ?? 1, op = asil * v;
+    m.opacity = op; m.transparent = op < 0.999; m.depthWrite = asil >= 0.999; m.needsUpdate = true;
+  }); });
+}
+$('seffaf').oninput = seffafUygula;
 $('gizleBtn').onclick = () => { if (!model) return; model.visible = !model.visible; $('gizleBtn').textContent = model.visible ? 'Modeli gizle' : 'Modeli göster'; };
 
 /* ---- QR poz hesabı (homografi) ---- */
@@ -513,12 +522,13 @@ function olcumEkle(kod, m, boy) {
   if (kod === anaKod && !kilitli) {
     const o = ortalama(dizi); qrDunya = new THREE.Matrix4().compose(o.p, o.q, new THREE.Vector3(1, 1, 1)); konumGuncelle();
     if (xrModu) {
-      ilerleme(dizi.length / HEDEF); mesaj(`${kod === '__ESKI__' ? 'QR' : kod} okunuyor… ${dizi.length}/${HEDEF} — telefonu sabit tutun.`);
-      if (dizi.length >= HEDEF) {
+      const hedef = slam ? 10 : HEDEF;
+      ilerleme(dizi.length / hedef); if (!slam) mesaj(`${kod === '__ESKI__' ? 'QR' : kod} okunuyor… ${dizi.length}/${hedef} — telefonu sabit tutun.`);
+      if (dizi.length >= hedef) {
         kilitli = true; $('nisan').style.display = 'none'; qrCerceve.visible = false;
         const diger = Object.keys(QRLAR).filter(k => k !== anaKod && k !== '__ESKI__').length;
         $('duzeltBtn').style.display = diger ? '' : 'none';
-        mesaj('✔ Kabin sabitlendi, içinde gezebilirsiniz.' + (diger ? ' Daha hassas yön için kabindeki başka bir QR\'a gidip "2. QR ile düzelt"e basın.' : ''));
+        mesaj(slam ? '✔ Kabin sabitlendi, içinde gezebilirsiniz.' : '✔ Kabin sabitlendi, içinde gezebilirsiniz.' + (diger ? ' Daha hassas yön için kabindeki başka bir QR\'a gidip "2. QR ile düzelt"e basın.' : ''));
       }
     } else {
       ilerleme(Math.min(1, dizi.length / 5));
@@ -570,7 +580,7 @@ function yonDuzelt(kod2, p2) {
 }
 const qrDunyaMerkez = () => new THREE.Vector3().setFromMatrixPosition(qrDunya);
 function sifirla() {
-  kamKilit = null; olc = {}; kilitli = false; duzeltModu = false; qrDunya = null; anaKod = null; C = new THREE.Matrix4();
+  kamKilit = null; olc = {}; try { slamYerlesti = false; } catch (e) {} kilitli = false; duzeltModu = false; qrDunya = null; anaKod = null; C = new THREE.Matrix4();
   kok.visible = false; qrCerceve.visible = false; $('nisan').style.display = ''; $('duzeltBtn').style.display = 'none'; ilerleme(0);
   mesaj('QR aranıyor… Duvardaki QR\'ı ekranın ortasına alın (40–80 cm).');
 }
@@ -896,15 +906,16 @@ async function slamBaslat() {
   const cvs = document.createElement('canvas'); cvs.id = 'slamCanvas'; cvs.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
   cvs.width = Math.round(innerWidth * Math.min(devicePixelRatio, 2)); cvs.height = Math.round(innerHeight * Math.min(devicePixelRatio, 2));
   ar.insertBefore(cvs, $('nisan'));
-  xrModu = true; slamDurum = 'LIMITED'; slamKare = 0; slamQrGoruldu = 0; slamKamera = 'başlıyor'; slamHataVar = false; sifirla(); tani();
-  clearTimeout(slamBekci); slamBekci = setTimeout(() => { if (slamKare === 0) slamHata(`kamera görüntüsü gelmedi (kamera: ${slamKamera})`); }, 15000); mesaj('Kamera açılıyor… Telefonu yavaşça biraz sağa sola gezdirin.');
+  xrModu = true; slamDurum = 'LIMITED'; slamKare = 0; slamQrGoruldu = 0; slamYerlesti = false; slamKamera = 'başlıyor'; slamHataVar = false; sifirla(); tani();
+  clearTimeout(slamBekci); slamBekci = setTimeout(() => { if (slamKare === 0) slamHata(`kamera görüntüsü gelmedi (kamera: ${slamKamera})`); }, 15000); mesaj('Kamera açılıyor… Duvardaki QR\'ı ekranın ortasına alın (40–80 cm).');
   XR8.XrController.configure({ scale: 'absolute' });
-  XR8.Threejs.configure({ renderCameraTexture: true });
+  XR8.Threejs.configure({ renderCameraTexture: false });
   XR8.clearCameraPipelineModules();
   XR8.addCameraPipelineModules([
     XR8.GlTextureRenderer.pipelineModule(),
     XR8.Threejs.pipelineModule(),
     XR8.XrController.pipelineModule(),
+    XR8.CameraPixelArray.pipelineModule({ luminance: true, maxDimension: 720 }),
     {
       name: 'septemar',
       onStart: () => {
@@ -916,39 +927,71 @@ async function slamBaslat() {
         slam = { XR8, xs, xc, xr, isik, yon, qs, qc, qm, quad, rt: null, buf: null, w: 0, h: 0 };
         XR8.XrController.updateCameraProjectionMatrix({ origin: xc.position, facing: xc.quaternion });
       },
-      onUpdate: () => { try { slamKareIsle(); } catch (e) { console.warn(e); $('tani').textContent = 'hata: ' + e.message; } if (slamKare % 15 === 1) tani(); },
+      onUpdate: (args) => { try { slamKareIsle(args); } catch (e) { console.warn(e); $('tani').textContent = 'hata: ' + e.message; } if (slamKare % 15 === 1) tani(); },
       onCameraStatusChange: ({ status }) => { slamKamera = status; tani(); if (status === 'failed') slamHata('kamera açılamadı'); },
       onException: (err) => { console.warn('XR hata', err); slamHata(String(err && (err.message || err)) || 'bilinmeyen hata'); },
-      listeners: [{ event: 'reality.trackingstatus', process: ({ detail }) => { slamDurum = detail.status; tani(); } }],
+      listeners: [{ event: 'reality.trackingstatus', process: ({ detail }) => { const once = slamDurum; slamDurum = detail.status; if (detail.status === 'NORMAL' && once !== 'NORMAL' && !kilitli) { olc = {}; C = new THREE.Matrix4(); } tani(); } }],
     },
   ]);
   XR8.run({ canvas: cvs, allowedDevices: XR8.XrConfig.device().ANY });
 }
-function slamKareIsle() {
+let slamPiks = null, slamRgba = null;
+function slamKareIsle(args) {
   slamKare++;
   if (!slam) return;
   const hazir = slamDurum === 'NORMAL';
-  if (!hazir && !kilitli && slamKare % 45 === 0) mesaj('Ortamı tanıyor… Telefonu önce zemine doğru tutup yavaşça sağa sola gezdirin, sonra duvardaki QR\'ı ortalayın.');
-  const tara = !kilitli || duzeltModu ? slamKare % 4 === 0 : slamKare % 12 === 0;
+  if (!slamYerlesti && !kilitli && slamKare % 60 === 0) mesaj('Duvardaki QR\'ı ekranın ortasına alın (40–80 cm).');
+  const tara = !kilitli || duzeltModu ? slamKare % 4 === 0 : slamKare % 15 === 0;
   if (!tara) return;
-  const { XR8, xc, xr, qs, qc, qm, quad } = slam, tex = XR8.Threejs.xrScene().cameraTexture;
-  if (!tex) return;
-  const cw = xr.domElement.width, ch = xr.domElement.height, o = Math.min(1, 1000 / Math.max(cw, ch)), w = Math.round(cw * o), h = Math.round(ch * o);
-  if (!slam.rt || slam.w !== w || slam.h !== h) { slam.rt?.dispose(); slam.rt = new THREE.WebGLRenderTarget(w, h); slam.buf = new Uint8Array(w * h * 4); slam.w = w; slam.h = h; }
-  qm.map = tex; qm.needsUpdate = true; quad.scale.y = cevir ? -1 : 1;
-  const eski = xr.getRenderTarget(); xr.setRenderTarget(slam.rt); xr.render(qs, qc); xr.readRenderTargetPixels(slam.rt, 0, 0, w, h, slam.buf); xr.setRenderTarget(eski);
-  const sn = qrBul(new Uint8ClampedArray(slam.buf.buffer), w, h);
-  if (!sn) { if (++basarisiz % 10 === 0) cevir = !cevir; return; }
-  basarisiz = 0;
-  slamQrGoruldu++; tani();
+  const cpa = (args && ((args.processGpuResult || {}).camerapixelarray || (args.processCpuResult || {}).camerapixelarray)) || null;
+  if (!cpa || !cpa.pixels) { if (slamKare % 60 === 0) $('tani').textContent += ' · piksel yok'; return; }
+  const W = cpa.cols, H = cpa.rows, rb = cpa.rowBytes || W, px = cpa.pixels, gri = px.length < W * H * 3;
+  if (!slamRgba || slamRgba.length !== W * H * 4) slamRgba = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) {             // gri/RGBA → RGBA (gerekirse dikey çevir)
+    const ky = cevir ? H - 1 - y : y, kaynak = ky * rb;
+    for (let x = 0; x < W; x++) {
+      const j = (y * W + x) * 4;
+      if (gri) { const g = px[kaynak + x]; slamRgba[j] = slamRgba[j + 1] = slamRgba[j + 2] = g; }
+      else { const i = kaynak + x * 4; slamRgba[j] = px[i]; slamRgba[j + 1] = px[i + 1]; slamRgba[j + 2] = px[i + 2]; }
+      slamRgba[j + 3] = 255;
+    }
+  }
+  const sn = qrBul(slamRgba, W, H);
+  if (!sn) { if (++basarisiz % 8 === 0) cevir = !cevir; return; }
+  basarisiz = 0; slamQrGoruldu++; tani();
   if (sn.kucuk) { if (!kilitli) mesaj('QR görüldü — biraz daha yaklaşın.'); return; }
-  if (!hazir) { if (!kilitli) mesaj('QR görüldü ama ortam henüz tanınmadı: telefonu zemine doğru tutup yavaşça gezdirin, sonra QR\'a dönün.'); return; }
-  const tani = qrTani(sn.kod); if (!tani) return;
+  const tani2 = qrTani(sn.kod); if (!tani2) return;
+  // piksel dizisi köşeleri → ekran (canvas) köşeleri; olası dönüşleri dene, yerçekimine göre doğruyu seç
+  const { xc, xr } = slam, cw = xr.domElement.width, ch = xr.domElement.height;
   xc.updateMatrixWorld(true);
-  const P = xc.projectionMatrix.elements, K = { fx: P[0] * w / 2, fy: P[5] * h / 2, cx: (1 - P[8]) * w / 2, cy: (1 + P[9]) * h / 2 };
-  let mCam = qrPose(sn.corners, tani.boy, K), dunya = mCam && xc.matrixWorld.clone().multiply(mCam);
-  if (dunya && new THREE.Vector3().setFromMatrixColumn(dunya, 1).y < -0.3) { mCam = qrPose(sn.corners.map(c => ({ x: w - c.x, y: h - c.y })), tani.boy, K); dunya = mCam && xc.matrixWorld.clone().multiply(mCam); }
-  if (dunya && new THREE.Vector3().setFromMatrixColumn(dunya, 1).y > 0.3) olcumEkle(sn.kod, dunya, tani.boy);
+  const P = xc.projectionMatrix.elements, K = { fx: P[0] * cw / 2, fy: P[5] * ch / 2, cx: (1 - P[8]) * cw / 2, cy: (1 + P[9]) * ch / 2 };
+  const ayniYon = (W >= H) === (cw >= ch);
+  const donusler = ayniYon
+    ? [[W, H, c => ({ x: c.x, y: c.y })], [W, H, c => ({ x: W - c.x, y: H - c.y })]]
+    : [[H, W, c => ({ x: H - c.y, y: c.x })], [H, W, c => ({ x: c.y, y: W - c.x })]];
+  for (const [w2, h2, f] of donusler) {
+    const s2 = Math.max(cw / w2, ch / h2), ox = (cw - w2 * s2) / 2, oy = (ch - h2 * s2) / 2;
+    const kose = sn.corners.map(c => { const d = f(c); return { x: d.x * s2 + ox, y: d.y * s2 + oy }; });
+    const mCam = qrPose(kose, tani2.boy, K); if (!mCam) continue;
+    const dunya = xc.matrixWorld.clone().multiply(mCam);
+    if (new THREE.Vector3().setFromMatrixColumn(dunya, 1).y > 0.3) { if (hazir) olcumEkle(sn.kod, dunya, tani2.boy); else hemenYerlestir(sn.kod, dunya, tani2); return; }
+  }
+}
+// Takip motoru hazır olmadan: kabin QR'a göre anında doğru yerde gösterilir (kalıcı sabitleme takip hazır olunca kendiliğinden yapılır)
+let slamYerlesti = false;
+function hemenYerlestir(kod, dunya, tani2) {
+  if (kilitli) return;
+  if (anaKod !== kod) { anaKod = kod; inceYukle(kod); }
+  const hedefM = dunya.clone().multiply(inceMatris()).multiply(tani2.T.clone().invert());
+  if (slamYerlesti && kok.visible) {        // titremeyi azalt
+    const p1 = new THREE.Vector3(), q1 = new THREE.Quaternion(), p2 = new THREE.Vector3(), q2 = new THREE.Quaternion(), s = new THREE.Vector3();
+    kok.matrix.decompose(p1, q1, s); hedefM.decompose(p2, q2, s);
+    if (p1.distanceTo(p2) < 0.15) hedefM.compose(p1.lerp(p2, 0.5), q1.slerp(q2, 0.5), new THREE.Vector3(1, 1, 1));
+  }
+  kok.matrix.copy(hedefM); kok.matrixWorldNeedsUpdate = true; kok.visible = true;
+  qrCerceve.matrix.copy(dunya).multiply(new THREE.Matrix4().makeScale(tani2.boy, tani2.boy, 1)); qrCerceve.matrixWorldNeedsUpdate = true; qrCerceve.visible = true;
+  $('nisan').style.display = 'none';
+  if (!slamYerlesti) { slamYerlesti = true; mesaj('✔ Kabin yerinde. Gezmeye başlayabilirsiniz.'); }
 }
 // Motor açılamazsa donup kalmak yerine kamera görünümüne geç ve sebebi göster
 async function slamHata(sebep) {
