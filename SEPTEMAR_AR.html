@@ -259,6 +259,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { zipSync, strToU8 } from 'three/addons/libs/fflate.module.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
 const VERI = JSON.parse($('SEPTEMAR_VERI').textContent);
@@ -288,6 +289,42 @@ function normalize(sahne, yukari = 'oto') {
   const eksen = yukari && yukari !== 'oto' ? yukari : yukariBul(new THREE.Box3(bb0.min.clone().multiplyScalar(c), bb0.max.clone().multiplyScalar(c)));
   sahne.scale.setScalar(c); sahne.rotation.set(...EKSEN_DONDUR[eksen]); sahne.updateMatrixWorld(true);
   return { carpan: c, eksen, bb: new THREE.Box3().setFromObject(sahne) };
+}
+// AR için hafifletme (görüntü kalitesi aynı kalır):
+//  - görünmeyen donanım (menteşe, bağlantı, vida, ray, mekanizma) çıkarılır
+//  - aynı malzemeli parçalar tek parçada birleşir (binlerce çizim çağrısı → malzeme sayısı kadar)
+//  - görüntüye katkısı olmayan siyah "sheen" kapatılır; gerçek ışık geçirgenliği (transmission) saydam cama çevrilir
+function modeliHafiflet(sahne) {
+  sahne.updateMatrixWorld(true);
+  const gruplar = new Map(), tekil = [], v = new THREE.Vector3(); let once = 0, atlanan = 0;
+  const f32 = (a, n, k) => { const out = new Float32Array(n * k); if (a) for (let i = 0; i < n; i++) { out[i * k] = a.getX(i); if (k > 1) out[i * k + 1] = a.getY(i); if (k > 2) out[i * k + 2] = a.getZ(i); } return new THREE.BufferAttribute(out, k); };
+  sahne.traverse(o => {
+    if (!o.isMesh) return; once++;
+    let gorunur = o.visible; o.traverseAncestors(a => { if (a.visible === false) gorunur = false; });
+    if (!gorunur || gizliDonanim(o)) { atlanan++; return; }
+    if (Array.isArray(o.material)) { const k = o.clone(); k.matrixAutoUpdate = false; k.matrix.copy(o.matrixWorld); tekil.push(k); return; }
+    const g0 = o.geometry, n = g0.attributes.position.count, g = new THREE.BufferGeometry();
+    g.setAttribute('position', f32(g0.attributes.position, n, 3));
+    if (g0.attributes.normal) g.setAttribute('normal', f32(g0.attributes.normal, n, 3));
+    g.setAttribute('uv', f32(g0.attributes.uv, n, 2));
+    if (g0.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from(g0.index.array), 1));
+    else { const ix = new Uint32Array(n); for (let i = 0; i < n; i++) ix[i] = i; g.setIndex(new THREE.BufferAttribute(ix, 1)); }
+    if (!g.attributes.normal) g.computeVertexNormals();
+    g.applyMatrix4(o.matrixWorld);
+    const m = o.material; if (!gruplar.has(m.uuid)) gruplar.set(m.uuid, { m, gs: [] }); gruplar.get(m.uuid).gs.push(g);
+  });
+  const yeni = new THREE.Group(); yeni.name = 'kabin';
+  for (const { m, gs } of gruplar.values()) {
+    if (m.sheen > 0 && m.sheenColor && m.sheenColor.getHex() === 0 && !m.sheenColorMap) m.sheen = 0;
+    if (m.transmission > 0) { m.userData.asilOpak = 0.25; m.transmission = 0; m.roughness = Math.min(m.roughness ?? 0, 0.1); m.metalness = 0; m.opacity = 0.25; m.transparent = true; }
+    const birlesik = gs.length === 1 ? gs[0] : mergeGeometries(gs, false);
+    if (!birlesik) { gs.forEach(g => yeni.add(new THREE.Mesh(g, m))); continue; }
+    birlesik.computeBoundingBox(); birlesik.computeBoundingSphere();
+    yeni.add(new THREE.Mesh(birlesik, m));
+  }
+  tekil.forEach(k => yeni.add(k));
+  yeni.userData.ozet = { once, sonra: yeni.children.length, atlanan };
+  return yeni;
 }
 const glbYukle = url => new Promise((ok, hata) => loader.load(url, g => ok(g.scene), undefined, hata));
 
@@ -365,6 +402,7 @@ async function arModelYukle(url) {
       const merkez = new THREE.Box3().setFromObject(qrNode).getCenter(new THREE.Vector3());
       eskiT = new THREE.Matrix4().compose(merkez, q, new THREE.Vector3(1, 1, 1)); qrNode.visible = false;
     }
+    model = modeliHafiflet(model);
     if (kabin.dosemeMm == null) kabin.dosemeMm = bb.min.y * 1000;
     const kb0 = kabinBul(kabin.id); if (kb0 && kb0.dosemeMm == null) kb0.dosemeMm = kabin.dosemeMm;
     QRLAR = kabinQrlari();
@@ -372,7 +410,8 @@ async function arModelYukle(url) {
     model.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.userData.asilOpak === undefined) { m.userData.asilOpak = m.transparent ? m.opacity : 1; } m.transparent = true; m.opacity = +$('seffaf').value; }); });
     kok.add(model);
     const nQr = Object.keys(QRLAR).filter(k => k !== '__ESKI__').length;
-    durum($('modelDurum'), `Model hazır — ${fmt(boy.x)} × ${fmt(boy.y)} × ${fmt(boy.z)} mm${carpan !== 1 ? ' (mm birimli GLB)' : ''} · bu kabinde ${nQr} QR`, nQr ? 'ok' : 'uyari');
+    const oz = model.userData.ozet;
+    durum($('modelDurum'), `Model hazır — ${fmt(boy.x)} × ${fmt(boy.y)} × ${fmt(boy.z)} mm${carpan !== 1 ? ' (mm birimli GLB)' : ''} · ${fmt(oz.once)} parça → ${oz.sonra} (gizli donanım ${oz.atlanan} çıkarıldı) · bu kabinde ${nQr} QR`, nQr ? 'ok' : 'uyari');
     $('arBaslat').disabled = false; if (IOS) iosHazirla();
   } catch (e) { durum($('modelDurum'), `Model açılamadı: "${kabin.model}". Dosya adı aynı mı, dosya bu sayfayla aynı klasörde mi?`, 'hata'); }
 }
