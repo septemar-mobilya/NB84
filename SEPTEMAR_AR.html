@@ -532,6 +532,21 @@ function olcumEkle(kod, m, boy) {
     ilerleme(dizi.length / DUZELT_HEDEF); mesaj(`${kod} ölçülüyor… ${dizi.length}/${DUZELT_HEDEF}`);
     if (dizi.length >= DUZELT_HEDEF) { duzeltModu = false; yonDuzelt(kod, ortalama(dizi).p); }
   } else if (kilitli && duzeltModu && kod === anaKod) mesaj('Bu ilk okuttuğunuz QR. Kabindeki başka bir QR\'a gidin.');
+  else if (kilitli && !duzeltModu && xrModu && QRLAR[kod] && dizi.length >= 5) { otoDuzelt(kod, ortalama(dizi)); dizi.length = 0; }
+}
+// Sabitlendikten sonra kamera herhangi bir QR'ı görürse kabin konumu kendiliğinden tazelenir (kaymayı siler)
+function otoDuzelt(kod, o) {
+  const marker = new THREE.Matrix4().compose(o.p, o.q, new THREE.Vector3(1, 1, 1));
+  const hedef = marker.multiply(kod === anaKod ? inceMatris() : new THREE.Matrix4()).multiply(QRLAR[kod].T.clone().invert());
+  const simdi = modelDunya();
+  const p1 = new THREE.Vector3(), q1 = new THREE.Quaternion(), p2 = new THREE.Vector3(), q2 = new THREE.Quaternion(), s = new THREE.Vector3();
+  simdi.decompose(p1, q1, s); hedef.decompose(p2, q2, s);
+  const fark = p1.distanceTo(p2), aci = THREE.MathUtils.radToDeg(q1.angleTo(q2));
+  if (fark > 0.3 || aci > 10) return;                 // çok farklıysa yanlış okuma say
+  const yeni = new THREE.Matrix4().compose(p1.lerp(p2, 0.6), q1.slerp(q2, 0.6), new THREE.Vector3(1, 1, 1));
+  const taban = qrDunya.clone().multiply(inceMatris()).multiply(QRLAR[anaKod].T.clone().invert());
+  C = yeni.multiply(taban.invert()); konumGuncelle();
+  if (fark > 0.005) mesaj(`Konum ${kod === '__ESKI__' ? 'QR' : kod} ile tazelendi (${Math.round(fark * 1000)} mm).`);
 }
 function modelDunya() { return C.clone().multiply(qrDunya).multiply(inceMatris()).multiply(QRLAR[anaKod].T.clone().invert()); }
 function konumGuncelle() {
@@ -592,9 +607,10 @@ function kameraKaresiOku(gl, camTex) {
   gl.disableVertexAttribArray(loc); renderer.resetState();
 }
 function xrKare(time, frame) {
-  if (frame && (!kilitli || duzeltModu)) {
+  kare++;
+  if (frame && (!kilitli || duzeltModu || kare % 12 === 0)) {
     const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
-    if (pose && pose.views[0].camera && (kare++ % 3 === 0)) {
+    if (pose && pose.views[0].camera && (kilitli && !duzeltModu ? true : kare % 3 === 0)) {
       const view = pose.views[0], gl = renderer.getContext();
       try {
         const camTex = glBinding.getCameraImage(view.camera);
@@ -690,7 +706,7 @@ function kameraDurdur() { kamCalisiyor = false; if (akis) akis.getTracks().forEa
 
 /* ---- iPhone: AR Quick Look, QR'a kilitli USDZ ---- */
 const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const QL = (() => { try { return document.createElement('a').relList.supports('ar'); } catch (e) { return false; } })();
+const QL = false; // Apple AR Quick Look, USDZ içindeki resme (QR) kilitlenmeyi desteklemiyor; iPhone'da uygulamanın kendi takip motoru kullanılır
 // QR çerçevesi → görüntü çapası (çapada resim x-z düzleminde, +y resimden dışarı, +z resmin altına doğru)
 const IOS_YONLER = [new THREE.Matrix4().makeRotationX(-Math.PI / 2),
   new THREE.Matrix4().makeRotationY(Math.PI).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2)),
@@ -850,22 +866,106 @@ $('iosTest').onclick = () => quickLookAc(iosTestUrl);
 $('iosAr').onclick = () => quickLookAc(iosUrl);
 $('iosYon').onclick = () => { iosYon = (iosYon + 1) % IOS_YONLER.length; try { localStorage.setItem('septemar_ios_yon', iosYon); } catch (e) {} iosHazirla(); };
 
+/* =====================================================================
+   MOD 3: Uygulamanın kendi takip motoru (8th Wall SLAM) — iPhone ve
+   Google AR desteklemeyen tabletler. QR bir kez okunur, kabin sabitlenir, gezilir.
+   ===================================================================== */
+const SLAM_URL = 'https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js';
+let slamSoz = null, slam = null, slamDurum = 'LIMITED', slamKare = 0;
+function slamYukle() {
+  if (slamSoz) return slamSoz;
+  slamSoz = new Promise((ok, hata) => {
+    if (window.XR8) return ok(window.XR8);
+    const zam = setTimeout(() => hata(new Error('AR motoru zamanında yüklenemedi')), 45000);
+    window.addEventListener('xrloaded', () => { clearTimeout(zam); ok(window.XR8); }, { once: true });
+    const sc = document.createElement('script'); sc.src = SLAM_URL; sc.async = true; sc.crossOrigin = 'anonymous'; sc.setAttribute('data-preload-chunks', 'slam');
+    sc.onerror = () => { clearTimeout(zam); slamSoz = null; hata(new Error('AR motoru indirilemedi')); };
+    document.head.appendChild(sc);
+  });
+  return slamSoz;
+}
+async function slamBaslat() {
+  mesaj('AR motoru hazırlanıyor…');
+  const XR8 = await slamYukle();
+  window.THREE = Object.assign({}, THREE);
+  const ar = $('ar'); ar.style.display = 'block'; ar.style.background = '#000'; $('video').style.display = 'none';
+  const cvs = document.createElement('canvas'); cvs.id = 'slamCanvas'; cvs.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
+  cvs.width = Math.round(innerWidth * Math.min(devicePixelRatio, 2)); cvs.height = Math.round(innerHeight * Math.min(devicePixelRatio, 2));
+  ar.insertBefore(cvs, $('nisan'));
+  xrModu = true; slamDurum = 'LIMITED'; slamKare = 0; sifirla(); mesaj('Kamera açılıyor… Telefonu yavaşça biraz sağa sola gezdirin.');
+  XR8.XrController.configure({ scale: 'absolute' });
+  XR8.Threejs.configure({ renderCameraTexture: true });
+  XR8.clearCameraPipelineModules();
+  XR8.addCameraPipelineModules([
+    XR8.GlTextureRenderer.pipelineModule(),
+    XR8.Threejs.pipelineModule(),
+    XR8.XrController.pipelineModule(),
+    {
+      name: 'septemar',
+      onStart: () => {
+        const { scene: xs, camera: xc, renderer: xr } = XR8.Threejs.xrScene();
+        xr.outputColorSpace = THREE.SRGBColorSpace;
+        const isik = new THREE.HemisphereLight(0xffffff, 0x777777, 2.2), yon = new THREE.DirectionalLight(0xffffff, 1.5); yon.position.set(1, 2, 1);
+        xs.add(isik, yon, kok, qrCerceve);
+        const qs = new THREE.Scene(), qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), qm = new THREE.MeshBasicMaterial(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), qm); qs.add(quad);
+        slam = { XR8, xs, xc, xr, isik, yon, qs, qc, qm, quad, rt: null, buf: null, w: 0, h: 0 };
+        XR8.XrController.updateCameraProjectionMatrix({ origin: xc.position, facing: xc.quaternion });
+      },
+      onUpdate: () => { try { slamKareIsle(); } catch (e) { console.warn(e); } },
+      listeners: [{ event: 'reality.trackingstatus', process: ({ detail }) => { slamDurum = detail.status; } }],
+    },
+  ]);
+  XR8.run({ canvas: cvs, allowedDevices: XR8.XrConfig.device().ANY });
+}
+function slamKareIsle() {
+  if (!slam) return;
+  slamKare++;
+  if (slamDurum !== 'NORMAL') { if (!kilitli && slamKare % 30 === 0) mesaj('Ortamı tanıyor… telefonu yavaşça sağa sola gezdirin, sonra QR\'ı ortalayın.'); return; }
+  const tara = !kilitli || duzeltModu ? slamKare % 3 === 0 : slamKare % 12 === 0;
+  if (!tara) return;
+  const { XR8, xc, xr, qs, qc, qm, quad } = slam, tex = XR8.Threejs.xrScene().cameraTexture;
+  if (!tex) return;
+  const cw = xr.domElement.width, ch = xr.domElement.height, o = Math.min(1, 1000 / Math.max(cw, ch)), w = Math.round(cw * o), h = Math.round(ch * o);
+  if (!slam.rt || slam.w !== w || slam.h !== h) { slam.rt?.dispose(); slam.rt = new THREE.WebGLRenderTarget(w, h); slam.buf = new Uint8Array(w * h * 4); slam.w = w; slam.h = h; }
+  qm.map = tex; qm.needsUpdate = true; quad.scale.y = cevir ? -1 : 1;
+  const eski = xr.getRenderTarget(); xr.setRenderTarget(slam.rt); xr.render(qs, qc); xr.readRenderTargetPixels(slam.rt, 0, 0, w, h, slam.buf); xr.setRenderTarget(eski);
+  const sn = qrBul(new Uint8ClampedArray(slam.buf.buffer), w, h);
+  if (!sn) { if (++basarisiz % 10 === 0) cevir = !cevir; return; }
+  basarisiz = 0;
+  if (sn.kucuk) { if (!kilitli) mesaj('QR görüldü — biraz daha yaklaşın.'); return; }
+  const tani = qrTani(sn.kod); if (!tani) return;
+  xc.updateMatrixWorld(true);
+  const P = xc.projectionMatrix.elements, K = { fx: P[0] * w / 2, fy: P[5] * h / 2, cx: (1 - P[8]) * w / 2, cy: (1 + P[9]) * h / 2 };
+  let mCam = qrPose(sn.corners, tani.boy, K), dunya = mCam && xc.matrixWorld.clone().multiply(mCam);
+  if (dunya && new THREE.Vector3().setFromMatrixColumn(dunya, 1).y < -0.3) { mCam = qrPose(sn.corners.map(c => ({ x: w - c.x, y: h - c.y })), tani.boy, K); dunya = mCam && xc.matrixWorld.clone().multiply(mCam); }
+  if (dunya && new THREE.Vector3().setFromMatrixColumn(dunya, 1).y > 0.3) olcumEkle(sn.kod, dunya, tani.boy);
+}
+function slamDurdur() {
+  try { slam?.XR8.stop(); slam?.XR8.clearCameraPipelineModules(); } catch (e) {}
+  if (slam) { slam.xs.remove(slam.isik, slam.yon); slam.rt?.dispose(); }
+  scene.add(kok, qrCerceve); slam = null; xrModu = false;
+  $('slamCanvas')?.remove(); $('ar').style.display = 'none'; $('giris').style.display = 'flex';
+}
+
 let xrVar = false;
 (async () => {
   if (!window.isSecureContext) { durum($('cihazDurum'), 'AR için sayfa https:// adresinden açılmalı (GitHub Pages uygundur). Plan düzenleme bilgisayarda bu şekilde de çalışır.', 'uyari'); return; }
   xrVar = await xrDestek();
   if (IOS && QL) { $('arBaslat').textContent = 'Hızlı kamera görünümü (gezinmesiz)'; $('arBaslat').className = 'ikincil'; }
-  durum($('cihazDurum'), xrVar ? 'Bu cihaz tam AR destekliyor: QR bir kez okunur, kabinde serbest gezilir.' : 'Bu cihazda tam AR yok (ör. iPhone): model, QR kadrajda kaldıkça yerinde görünür.', xrVar ? 'ok' : 'uyari');
+  durum($('cihazDurum'), xrVar ? 'Tam AR (Google AR): QR bir kez okunur, kabin sabitlenir, içinde gezilir.' : 'Uygulamanın kendi AR takibi kullanılacak: QR bir kez okunur, kabin sabitlenir, içinde gezilir.', 'ok');
+  if (!xrVar) slamYukle().catch(() => {});   // motoru önceden indir
 })();
 $('arBaslat').onclick = async () => {
   try { if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(() => {}); } catch (e) {}
+  try { if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().catch(() => {}); } catch (e) {}
   $('giris').style.display = 'none';
   try {
-    if (xrVar) { try { await xrBaslat(); return; } catch (e) { console.warn('WebXR açılamadı', e); } }
+    if (xrVar) { try { await xrBaslat(); return; } catch (e) { console.warn('WebXR açılamadı, kendi takip motoruna geçiliyor', e); } }
+    try { await slamBaslat(); return; } catch (e) { console.warn('Takip motoru açılamadı, kamera görünümüne geçiliyor', e); if (slam || $('slamCanvas')) slamDurdur(); $('giris').style.display = 'none'; }
     await kameraBaslat();
   } catch (e) { $('giris').style.display = 'flex'; durum($('cihazDurum'), 'Kamera açılamadı: ' + e.message, 'hata'); }
 };
-$('kapat').onclick = () => { if (xrSession) xrSession.end(); else kameraDurdur(); };
+$('kapat').onclick = () => { if (xrSession) xrSession.end(); else if (slam || $('slamCanvas')) slamDurdur(); else kameraDurdur(); };
 
 /* =====================================================================
    PLAN DÜZENLEYİCİ
