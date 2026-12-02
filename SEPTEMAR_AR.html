@@ -112,7 +112,10 @@
   <div class="kart">
     <h2>AR</h2>
     <div id="cihazDurum" class="durum">Cihaz kontrol ediliyor…</div>
+    <button id="iosAr" style="display:none" disabled="">AR'da Aç — kabinde gez (iPhone)</button>
+    <div id="iosDurum" class="not" style="display:none"></div>
     <button id="arBaslat" disabled="">AR'ı Başlat</button>
+    <button class="ikincil kucuk" id="iosYon" style="display:none;align-self:flex-start">Kabin yanlış yönde geldiyse: yönü değiştir</button>
     <div class="not">Duvardaki QR'ı ekranın ortasına alın, <b>40–80 cm</b> uzaktan ve olabildiğince karşıdan tutun.
       Uygulama QR'ı 20 kez ölçüp ortalamasını alır ve kabini sabitler. Android'de sonra kabinin içinde gezebilirsiniz.
       Kabinde ikinci bir QR varsa <b>"2. QR ile düzelt"</b> ile yönü daha da hassaslaştırın.</div>
@@ -254,6 +257,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { USDZExporter } from 'three/addons/exporters/USDZExporter.js';
+import { unzipSync, zipSync, strToU8, strFromU8 } from 'three/addons/libs/fflate.module.js';
 
 const $ = id => document.getElementById(id);
 const VERI = JSON.parse($('SEPTEMAR_VERI').textContent);
@@ -368,7 +373,7 @@ async function arModelYukle(url) {
     kok.add(model);
     const nQr = Object.keys(QRLAR).filter(k => k !== '__ESKI__').length;
     durum($('modelDurum'), `Model hazır — ${fmt(boy.x)} × ${fmt(boy.y)} × ${fmt(boy.z)} mm${carpan !== 1 ? ' (mm birimli GLB)' : ''} · bu kabinde ${nQr} QR`, nQr ? 'ok' : 'uyari');
-    $('arBaslat').disabled = false;
+    $('arBaslat').disabled = false; if (IOS) iosHazirla();
   } catch (e) { durum($('modelDurum'), `Model açılamadı: "${kabin.model}". Dosya adı aynı mı, dosya bu sayfayla aynı klasörde mi?`, 'hata'); }
 }
 if (kabin.model) arModelYukle(modelUrl(kabin.model));
@@ -566,8 +571,13 @@ function xrKare(time, frame) {
           if (tani) {
             const P = view.projectionMatrix;
             const K = { fx: P[0] * w / 2, fy: P[5] * h / 2, cx: (1 - P[8]) * w / 2, cy: (1 + P[9]) * h / 2 };
-            const mCam = qrPose(s.corners, tani.boy, K);
-            if (mCam) olcumEkle(s.kod, new THREE.Matrix4().fromArray(view.transform.matrix).multiply(mCam), tani.boy);
+            const V = new THREE.Matrix4().fromArray(view.transform.matrix);
+            let mCam = qrPose(s.corners, tani.boy, K), dunya = mCam && V.clone().multiply(mCam);
+            // QR duvarda dik durur: hesaplanan "yukarı" aşağıyı gösteriyorsa kamera görüntüsü 180° dönüktür
+            if (dunya && new THREE.Vector3().setFromMatrixColumn(dunya, 1).y < -0.3) {
+              mCam = qrPose(s.corners.map(c => ({ x: w - c.x, y: h - c.y })), tani.boy, K); dunya = mCam && V.clone().multiply(mCam);
+            }
+            if (dunya && new THREE.Vector3().setFromMatrixColumn(dunya, 1).y > 0.3) olcumEkle(s.kod, dunya, tani.boy);
           }
         }
       } catch (e) { mesaj('Kamera görüntüsü alınamadı: ' + e.message); }
@@ -639,10 +649,70 @@ function kameraDongu() {
 }
 function kameraDurdur() { kamCalisiyor = false; if (akis) akis.getTracks().forEach(t => t.stop()); $('ar').style.display = 'none'; $('giris').style.display = 'flex'; }
 
+/* ---- iPhone: AR Quick Look, QR'a kilitli USDZ ---- */
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const QL = (() => { try { return document.createElement('a').relList.supports('ar'); } catch (e) { return false; } })();
+// QR çerçevesi → görüntü çapası (çapada resim x-z düzleminde, +y resimden dışarı, +z resmin altına doğru)
+const IOS_YONLER = [new THREE.Matrix4().makeRotationX(-Math.PI / 2),
+  new THREE.Matrix4().makeRotationY(Math.PI).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2)),
+  new THREE.Matrix4(), new THREE.Matrix4().makeRotationX(Math.PI / 2)];
+let iosYon = 0; try { iosYon = +(localStorage.getItem('septemar_ios_yon') || 0) % IOS_YONLER.length; } catch (e) {}
+let iosUrl = null;
+function iosQr() { return aktifQr && aktifQr.kabin === kabin.id ? aktifQr : VERI.qrlar.find(q => q.kabin === kabin.id && QRLAR[q.kod]); }
+async function qrPng(metin) {
+  const qr = qrcode(0, 'M'); qr.addData(metin); qr.make(); const n = qr.getModuleCount(), m = Math.max(8, Math.ceil(1024 / n));
+  const c = document.createElement('canvas'); c.width = c.height = n * m; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) g.fillRect(k * m, r * m, m, m);
+  return new Uint8Array(await (await new Promise(ok => c.toBlob(ok, 'image/png'))).arrayBuffer());
+}
+function zipHizali(files) { // USDZ: sıkıştırmasız, 64 bayt hizalı
+  let offset = 0;
+  for (const ad in files) {
+    const f = files[ad]; offset += 34 + ad.length; const mod = offset & 63;
+    if (mod !== 4) files[ad] = [f, { extra: { 12345: new Uint8Array(64 - mod) } }];
+    offset = f.length;
+  }
+  return zipSync(files, { level: 0 });
+}
+async function iosHazirla() {
+  if (!IOS || !QL || !model) return;
+  const q = iosQr();
+  $('iosAr').style.display = ''; $('iosDurum').style.display = ''; $('iosYon').style.display = '';
+  if (!q) { $('iosAr').disabled = true; $('iosDurum').textContent = 'Bu kabin için kayıtlı QR yok.'; return; }
+  $('iosAr').disabled = true; $('iosDurum').textContent = 'iPhone AR dosyası hazırlanıyor…';
+  try {
+    inceYukle(q.kod);
+    const A = IOS_YONLER[iosYon].clone().multiply(inceMatris()).multiply(QRLAR[q.kod].T.clone().invert());
+    const sahne = new THREE.Scene(), g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(A);
+    const eskiEbeveyn = model.parent; sahne.add(g); g.add(model); sahne.updateMatrixWorld(true);
+    let veri;
+    try { veri = await new USDZExporter().parse(sahne, { ar: { anchoring: { type: 'image' }, planeAnchoring: { alignment: 'vertical' } }, quickLookCompatible: true, maxTextureSize: 2048 }); }
+    finally { eskiEbeveyn.add(model); model.updateMatrixWorld(true); }
+    const files = unzipSync(veri); let usda = strFromU8(files['model.usda']);
+    const cm = q.boy / 10;
+    usda = usda.replace('def Xform "Scene" (', 'def Xform "Scene" (\n            prepend apiSchemas = ["Preliminary_AnchoringAPI"]')
+      .replace(/token preliminary:planeAnchoring:alignment = "[^"]*"/,
+        `rel preliminary:imageAnchoring:referenceImage = </Root/Scenes/Scene/QrResmi>\n\n            def Preliminary_ReferenceImage "QrResmi"\n            {\n                uniform asset image = @qr.png@\n                uniform double physicalWidth = ${cm}\n            }`);
+    files['model.usda'] = strToU8(usda); files['qr.png'] = await qrPng(qrAdres(q.kod));
+    if (iosUrl) URL.revokeObjectURL(iosUrl);
+    iosUrl = URL.createObjectURL(new Blob([zipHizali(files)], { type: 'model/vnd.usdz+zip' }));
+    $('iosAr').disabled = false;
+    $('iosDurum').innerHTML = `Hazır (${q.kod}${iosYon ? ', yön ' + (iosYon + 1) + '/' + IOS_YONLER.length : ''}). "AR'da Aç"a basın, sonra telefonu <b>${q.kod}</b> etiketine tutun: kabin QR'a oturur, sonra içinde gezebilirsiniz.`;
+  } catch (e) { $('iosDurum').textContent = 'iPhone AR dosyası hazırlanamadı: ' + e.message; }
+}
+$('iosAr').onclick = () => {
+  if (!iosUrl) return;
+  const a = document.createElement('a'); a.rel = 'ar'; a.href = iosUrl + '#allowsContentScaling=0';
+  a.appendChild(document.createElement('img')); document.body.appendChild(a); a.click(); a.remove();
+};
+$('iosYon').onclick = () => { iosYon = (iosYon + 1) % IOS_YONLER.length; try { localStorage.setItem('septemar_ios_yon', iosYon); } catch (e) {} iosHazirla(); };
+
 let xrVar = false;
 (async () => {
   if (!window.isSecureContext) { durum($('cihazDurum'), 'AR için sayfa https:// adresinden açılmalı (GitHub Pages uygundur). Plan düzenleme bilgisayarda bu şekilde de çalışır.', 'uyari'); return; }
   xrVar = await xrDestek();
+  if (IOS && QL) { $('arBaslat').textContent = 'Hızlı kamera görünümü (gezinmesiz)'; $('arBaslat').className = 'ikincil'; }
   durum($('cihazDurum'), xrVar ? 'Bu cihaz tam AR destekliyor: QR bir kez okunur, kabinde serbest gezilir.' : 'Bu cihazda tam AR yok (ör. iPhone): model, QR kadrajda kaldıkça yerinde görünür.', xrVar ? 'ok' : 'uyari');
 })();
 $('arBaslat').onclick = async () => {
