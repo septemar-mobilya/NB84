@@ -139,6 +139,7 @@
   </div>
   <div id="alt">
     <div id="ilerleme"><div></div></div>
+    <div id="tani" class="not" style="text-align:center;font-size:11px;opacity:.65"></div>
     <div id="ince">
       <div class="grid">
         <span>Sağ/Sol</span><button class="kucuk ikincil" data-n="x,-">◀ 5 mm</button><button class="kucuk ikincil" data-n="x,+">5 mm ▶</button>
@@ -871,7 +872,8 @@ $('iosYon').onclick = () => { iosYon = (iosYon + 1) % IOS_YONLER.length; try { l
    Google AR desteklemeyen tabletler. QR bir kez okunur, kabin sabitlenir, gezilir.
    ===================================================================== */
 const SLAM_URL = 'https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js';
-let slamSoz = null, slam = null, slamDurum = 'LIMITED', slamKare = 0;
+let slamSoz = null, slam = null, slamDurum = 'LIMITED', slamKare = 0, slamKamera = '-', slamBekci = null, slamHataVar = false;
+function tani() { $('tani').textContent = slam || slamKamera !== '-' ? `motor: kamera ${slamKamera} · takip ${slamDurum} · kare ${slamKare}` : ''; }
 function slamYukle() {
   if (slamSoz) return slamSoz;
   slamSoz = new Promise((ok, hata) => {
@@ -892,7 +894,8 @@ async function slamBaslat() {
   const cvs = document.createElement('canvas'); cvs.id = 'slamCanvas'; cvs.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
   cvs.width = Math.round(innerWidth * Math.min(devicePixelRatio, 2)); cvs.height = Math.round(innerHeight * Math.min(devicePixelRatio, 2));
   ar.insertBefore(cvs, $('nisan'));
-  xrModu = true; slamDurum = 'LIMITED'; slamKare = 0; sifirla(); mesaj('Kamera açılıyor… Telefonu yavaşça biraz sağa sola gezdirin.');
+  xrModu = true; slamDurum = 'LIMITED'; slamKare = 0; slamKamera = 'başlıyor'; slamHataVar = false; sifirla(); tani();
+  clearTimeout(slamBekci); slamBekci = setTimeout(() => { if (slamKare === 0) slamHata(`kamera görüntüsü gelmedi (kamera: ${slamKamera})`); }, 15000); mesaj('Kamera açılıyor… Telefonu yavaşça biraz sağa sola gezdirin.');
   XR8.XrController.configure({ scale: 'absolute' });
   XR8.Threejs.configure({ renderCameraTexture: true });
   XR8.clearCameraPipelineModules();
@@ -911,15 +914,17 @@ async function slamBaslat() {
         slam = { XR8, xs, xc, xr, isik, yon, qs, qc, qm, quad, rt: null, buf: null, w: 0, h: 0 };
         XR8.XrController.updateCameraProjectionMatrix({ origin: xc.position, facing: xc.quaternion });
       },
-      onUpdate: () => { try { slamKareIsle(); } catch (e) { console.warn(e); } },
-      listeners: [{ event: 'reality.trackingstatus', process: ({ detail }) => { slamDurum = detail.status; } }],
+      onUpdate: () => { try { slamKareIsle(); } catch (e) { console.warn(e); $('tani').textContent = 'hata: ' + e.message; } if (slamKare % 15 === 1) tani(); },
+      onCameraStatusChange: ({ status }) => { slamKamera = status; tani(); if (status === 'failed') slamHata('kamera açılamadı'); },
+      onException: (err) => { console.warn('XR hata', err); slamHata(String(err && (err.message || err)) || 'bilinmeyen hata'); },
+      listeners: [{ event: 'reality.trackingstatus', process: ({ detail }) => { slamDurum = detail.status; tani(); } }],
     },
   ]);
   XR8.run({ canvas: cvs, allowedDevices: XR8.XrConfig.device().ANY });
 }
 function slamKareIsle() {
-  if (!slam) return;
   slamKare++;
+  if (!slam) return;
   if (slamDurum !== 'NORMAL') { if (!kilitli && slamKare % 30 === 0) mesaj('Ortamı tanıyor… telefonu yavaşça sağa sola gezdirin, sonra QR\'ı ortalayın.'); return; }
   const tara = !kilitli || duzeltModu ? slamKare % 3 === 0 : slamKare % 12 === 0;
   if (!tara) return;
@@ -940,7 +945,16 @@ function slamKareIsle() {
   if (dunya && new THREE.Vector3().setFromMatrixColumn(dunya, 1).y < -0.3) { mCam = qrPose(sn.corners.map(c => ({ x: w - c.x, y: h - c.y })), tani.boy, K); dunya = mCam && xc.matrixWorld.clone().multiply(mCam); }
   if (dunya && new THREE.Vector3().setFromMatrixColumn(dunya, 1).y > 0.3) olcumEkle(sn.kod, dunya, tani.boy);
 }
+// Motor açılamazsa donup kalmak yerine kamera görünümüne geç ve sebebi göster
+async function slamHata(sebep) {
+  if (slamHataVar) return; slamHataVar = true; clearTimeout(slamBekci);
+  try { slam?.XR8.stop(); slam?.XR8.clearCameraPipelineModules(); } catch (e) {}
+  if (slam) slam.xs.remove(slam.isik, slam.yon); scene.add(kok, qrCerceve); slam = null; xrModu = false; $('slamCanvas')?.remove();
+  try { await kameraBaslat(); mesaj('Gezinmeli AR başlatılamadı (' + sebep + '). Kamera görünümündesiniz.'); $('tani').textContent = 'motor hatası: ' + sebep; }
+  catch (e) { $('ar').style.display = 'none'; $('giris').style.display = 'flex'; durum($('cihazDurum'), 'AR açılamadı: ' + sebep + ' / ' + e.message, 'hata'); }
+}
 function slamDurdur() {
+  clearTimeout(slamBekci); slamKamera = '-'; $('tani').textContent = '';
   try { slam?.XR8.stop(); slam?.XR8.clearCameraPipelineModules(); } catch (e) {}
   if (slam) { slam.xs.remove(slam.isik, slam.yon); slam.rt?.dispose(); }
   scene.add(kok, qrCerceve); slam = null; xrModu = false;
@@ -956,8 +970,11 @@ let xrVar = false;
   if (!xrVar) slamYukle().catch(() => {});   // motoru önceden indir
 })();
 $('arBaslat').onclick = async () => {
-  try { if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(() => {}); } catch (e) {}
-  try { if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().catch(() => {}); } catch (e) {}
+  const izinler = [];
+  try { if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') izinler.push(DeviceMotionEvent.requestPermission().catch(() => 'denied')); } catch (e) {}
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') izinler.push(DeviceOrientationEvent.requestPermission().catch(() => 'denied')); } catch (e) {}
+  const izinSonuc = await Promise.all(izinler);
+  if (izinSonuc.includes('denied')) durum($('cihazDurum'), 'Hareket ve yön izni verilmedi; gezinme için gerekli. Safari ayarlarından izin verip sayfayı yenileyin.', 'uyari');
   $('giris').style.display = 'none';
   try {
     if (xrVar) { try { await xrBaslat(); return; } catch (e) { console.warn('WebXR açılamadı, kendi takip motoruna geçiliyor', e); } }
