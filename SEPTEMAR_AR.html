@@ -359,6 +359,10 @@ function qrAdres(kod) {
   const taban = VERI.yayinAdresi || (location.protocol === 'https:' ? location.origin + location.pathname : '');
   return taban ? taban.split('?')[0] + '?q=' + encodeURIComponent(kod) : '';
 }
+// Etikete basılan QR'ın içeriği: Variant Launch adresi. iPhone kamerası bunu okuyunca ara site olmadan
+// doğrudan AR kartı açılır; Android'de aynı adres doğrudan bizim sayfaya gider.
+const LAUNCH_PROJE = '27pYPg';
+function qrMetin(kod) { const h = qrAdres(kod); return h ? `https://launchar.app/launch/${LAUNCH_PROJE}?url=${encodeURIComponent(h)}&browser=none` : ''; }
 
 /* =====================================================================
    AR TARAFI
@@ -525,7 +529,13 @@ function qrPose(corners, size, K) {
   const m = new THREE.Matrix4().makeBasis(F(r1), F(r2), F(r3b)); m.setPosition(F(t));
   return m;
 }
-function qrKodu(veri) { try { const u = new URL(veri); return u.searchParams.get('q') || (u.searchParams.get('k') ? '__ESKI__' : null); } catch (e) { return veri.trim(); } }
+function qrKodu(veri) {
+  try {
+    let u = new URL(veri);
+    if (!u.searchParams.get('q') && u.searchParams.get('url')) u = new URL(u.searchParams.get('url'));   // Launch adresi
+    return u.searchParams.get('q') || (u.searchParams.get('k') ? '__ESKI__' : null);
+  } catch (e) { return veri.trim(); }
+}
 function qrBul(rgba, w, h) {
   const r = jsQR(rgba, w, h, { inversionAttempts: 'dontInvert' }); if (!r) return null;
   const L = r.location, c = [L.topLeftCorner, L.topRightCorner, L.bottomRightCorner, L.bottomLeftCorner];
@@ -726,12 +736,13 @@ let xrGoruntuListe = [], xrGoruntuHazir = null;
 // Etiketlerdeki QR'ların resimleri (AR başlamadan önce hazır olmalı)
 async function goruntuleriHazirla() {
   const liste = VERI.qrlar.filter(q => q.kabin === kabin.id && QRLAR[q.kod]);
-  const izlenen = [];
-  for (const q of liste) {
-    const png = await qrPng(qrAdres(q.kod));
-    izlenen.push({ image: await createImageBitmap(new Blob([png], { type: 'image/png' })), widthInMeters: q.boy / 1000 });
+  const izlenen = [], eslesme = [];
+  for (const q of liste) for (const metin of [qrMetin(q.kod), qrAdres(q.kod)]) {
+    if (!metin) continue;
+    const png = await qrPng(metin);
+    izlenen.push({ image: await createImageBitmap(new Blob([png], { type: 'image/png' })), widthInMeters: q.boy / 1000 }); eslesme.push(q);
   }
-  xrGoruntuListe = liste; return izlenen;
+  xrGoruntuListe = eslesme; return izlenen;
 }
 // Görüntü uzayından QR çerçevesine olası dönüşler; yukarısı dünyaya, yüzü kameraya bakan seçilir
 const GORUNTU_ADAY = [new THREE.Matrix4().makeRotationX(-Math.PI / 2), new THREE.Matrix4().makeRotationX(Math.PI / 2),
@@ -1697,7 +1708,7 @@ function etiketYazdir(liste) {
   if (!adres0) { alert('Önce "Yayın adresi"ni yazın (QR\'ın açacağı https:// adresi).'); $('edAdres').focus(); return; }
   if (!liste.length) { alert('Yazdırılacak QR yok.'); return; }
   $('baski').innerHTML = liste.map(q => {
-    const kb = kabinBul(q.kabin), adres = qrAdres(q.kod), mm = Math.min(q.boy, 150);
+    const kb = kabinBul(q.kabin), adres = qrMetin(q.kod), mm = Math.min(q.boy, 150);
     return `<div class="etiket">
       <div class="ok">▲ YUKARI</div>
       <div class="qrkutu">${qrSvg(adres, q.boy)}</div>
