@@ -35,6 +35,9 @@
   #ar video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
   #ar canvas { position:absolute; left:0; top:0; }
   #ust { position:absolute; left:0; right:0; top:0; padding:10px; display:flex; gap:8px; align-items:flex-start; pointer-events:none; }
+  #ar.tamEkran #ust, #ar.tamEkran #alt, #ar.tamEkran #nisan { display:none !important; }
+  #menuAc { display:none; position:absolute; right:10px; top:10px; z-index:5; width:44px; height:44px; padding:0; border-radius:22px; background:rgba(13,27,46,.55); font-size:20px; }
+  #ar.tamEkran #menuAc { display:block; }
   #ust > * { pointer-events:auto; }
   #mesaj { flex:1; background:rgba(13,27,46,.85); padding:10px 12px; border-radius:10px; font-size:14px; line-height:1.35; }
   #nisan { position:absolute; left:50%; top:50%; width:58vmin; height:58vmin; transform:translate(-50%,-50%); border:3px dashed rgba(255,255,255,.55); border-radius:16px; pointer-events:none; }
@@ -135,8 +138,10 @@
 <div id="ar">
   <video id="video" playsinline="" muted=""></video>
   <div id="nisan"></div>
+  <button id="menuAc" title="Menüleri göster">☰</button>
   <div id="ust">
     <div id="mesaj">QR aranıyor…</div>
+    <button class="ikincil kucuk" id="tamEkranBtn" title="Tam ekran">⛶</button>
     <button class="ikincil kucuk" id="kapat">✕</button>
   </div>
   <div id="alt">
@@ -650,13 +655,13 @@ function kameraKaresiOku(gl, camTex) {
 }
 function xrKare(time, frame) {
   kare++;
-  if (frame && (!kilitli || duzeltModu || kare % 12 === 0)) {
+  if (frame && (!kilitli || duzeltModu || kare % 45 === 0)) {
     const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
     if (pose && pose.views[0].camera && (kilitli && !duzeltModu ? true : kare % 3 === 0)) {
       const view = pose.views[0], gl = renderer.getContext();
       try {
         const camTex = glBinding.getCameraImage(view.camera);
-        const cw = view.camera.width, ch = view.camera.height, o = Math.min(1, 1100 / Math.max(cw, ch));
+        const cw = view.camera.width, ch = view.camera.height, o = Math.min(1, (kilitli && !duzeltModu ? 720 : 1100) / Math.max(cw, ch));
         const w = Math.round(cw * o), h = Math.round(ch * o);
         if (!fbo || w !== okumaW || h !== okumaH) fboHazirla(gl, w, h);
         kameraKaresiOku(gl, camTex);
@@ -682,11 +687,18 @@ function xrKare(time, frame) {
   }
   renderer.render(scene, camera);
 }
+// Çizim yüzeyini ekranın tam çözünürlüğüne getir. Variant Launch (iPhone) AR'ı sayfanın kendi
+// çizim yüzeyine çiziyor; boyut verilmezse tarayıcı varsayılanı 300×150 piksel kalır ve görüntü bloklaşır.
+function xrCizimBoyutu() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  renderer.setPixelRatio(dpr); renderer.setSize(window.innerWidth, window.innerHeight, false);
+}
+addEventListener('resize', () => { if (xrSession && IOS) xrCizimBoyutu(); });
 async function xrBaslat() {
   const overlay = $('ar');
   xrSession = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['camera-access', 'local'], optionalFeatures: ['dom-overlay'], domOverlay: { root: overlay } });
   xrModu = true; overlay.style.display = 'block'; overlay.style.background = 'transparent'; $('video').style.display = 'none';
-  try { const yerel = (window.XRWebGLLayer && XRWebGLLayer.getNativeFramebufferScaleFactor) ? XRWebGLLayer.getNativeFramebufferScaleFactor(xrSession) : 1; renderer.xr.setFramebufferScaleFactor(Math.max(1, Math.min(2, yerel || 1))); } catch (e) {}
+  try { renderer.xr.setFramebufferScaleFactor(1); } catch (e) {}   // Android: çözünürlüğü AR sistemi belirler
   await renderer.xr.setSession(xrSession);
   glBinding = new XRWebGLBinding(xrSession, renderer.getContext()); glHazirla(renderer.getContext());
   sifirla(); renderer.setAnimationLoop(xrKare);
@@ -716,6 +728,7 @@ async function xrGoruntuBaslat() {
   const overlay = $('ar');
   xrSession = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['image-tracking', 'local'], optionalFeatures: ['dom-overlay'], domOverlay: { root: overlay }, trackedImages: izlenen });
   xrModu = true; overlay.style.display = 'block'; overlay.style.background = 'transparent'; $('video').style.display = 'none';
+  xrCizimBoyutu();
   try { const yerel = (window.XRWebGLLayer && XRWebGLLayer.getNativeFramebufferScaleFactor) ? XRWebGLLayer.getNativeFramebufferScaleFactor(xrSession) : 1; renderer.xr.setFramebufferScaleFactor(Math.max(1, Math.min(2, yerel || 1))); } catch (e) {}
   await renderer.xr.setSession(xrSession);
   sifirla(); mesaj('Duvardaki QR\'ı ekrana alın.'); renderer.setAnimationLoop(xrGoruntuKare);
@@ -1116,7 +1129,14 @@ $('arBaslat').onclick = async () => {
     await kameraBaslat();
   } catch (e) { $('giris').style.display = 'flex'; durum($('cihazDurum'), 'Kamera açılamadı: ' + e.message, 'hata'); }
 };
-$('kapat').onclick = () => { if (xrSession) xrSession.end(); else if (slam || $('slamCanvas')) slamDurdur(); else kameraDurdur(); };
+// Tam ekran: menüler, yazılar ve nişangah kapanır; köşedeki ☰ ile geri gelir
+$('tamEkranBtn').onclick = () => {
+  $('ar').classList.add('tamEkran');
+  try { if (!xrSession && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
+};
+$('menuAc').onclick = () => { $('ar').classList.remove('tamEkran'); };
+$('kapat').onclick = () => {
+  $('ar').classList.remove('tamEkran'); if (xrSession) xrSession.end(); else if (slam || $('slamCanvas')) slamDurdur(); else kameraDurdur(); };
 
 /* =====================================================================
    PLAN DÜZENLEYİCİ
