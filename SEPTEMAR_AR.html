@@ -29,6 +29,13 @@
   #giris { position:absolute; inset:0; overflow:auto; padding:20px; display:flex; flex-direction:column; gap:14px; max-width:560px; margin:0 auto; }
   #giris h1 { margin:6px 0 0; font-size:22px; letter-spacing:.5px; }
   #giris h1 small { display:block; font-size:13px; font-weight:400; opacity:.7; letter-spacing:0; }
+  #onizleme3d { position:relative; height:260px; border-radius:12px; overflow:hidden; background:radial-gradient(ellipse at 50% 40%, #2a4466 0%, #0b1626 75%); touch-action:none; }
+  #onizleme3d canvas { display:block; width:100% !important; height:100% !important; }
+  #onizlemeYazi { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:14px; opacity:.75; pointer-events:none; }
+  #onizlemePlan { display:none; width:100%; border-radius:10px; background:#fff; }
+  /* Telefon: sadece müşteriye gereken bilgiler */
+  body.mobil #qrBilgi, body.mobil #dosyaBtn, body.mobil .editorKart { display:none !important; }
+  body.mobil #modelDurum:not(.hata):not(.uyari), body.mobil #cihazDurum:not(.hata):not(.uyari) { display:none; }
   #markaBaslik { background:#fff; border-radius:14px; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; font-family:Arial, Helvetica, sans-serif; }
   #markaBaslik .sol { display:flex; align-items:center; gap:12px; }
   #markaBaslik img { height:54px; width:auto; }
@@ -131,6 +138,8 @@
     <h2>Kabin</h2>
     <div id="qrBilgi" class="durum" style="display:none"></div>
     <select id="kabinSec"></select>
+    <div id="onizleme3d"><div id="onizlemeYazi">Model yükleniyor…</div></div>
+    <canvas id="onizlemePlan"></canvas>
     <div id="modelDurum" class="durum">Model bekleniyor…</div>
     <input type="file" id="dosyaSec" accept=".glb,.gltf" style="display:none">
     <button class="ikincil kucuk" id="dosyaBtn" type="button" style="align-self:flex-start">Telefondan GLB seç (deneme)</button>
@@ -145,11 +154,10 @@
     <div class="sira"><button class="ikincil kucuk" id="iosTest" style="display:none" disabled="">Test: QR'a kutu koy</button>
     <button class="ikincil kucuk" id="iosYon" style="display:none">Kabin yanlış yönde geldiyse: yönü değiştir</button></div>
     <div class="not">Duvardaki QR'ı ekranın ortasına alın, <b>40–80 cm</b> uzaktan ve olabildiğince karşıdan tutun.
-      Uygulama QR'ı 20 kez ölçüp ortalamasını alır ve kabini sabitler. Android'de sonra kabinin içinde gezebilirsiniz.
-      Kabinde ikinci bir QR varsa <b>"2. QR ile düzelt"</b> ile yönü daha da hassaslaştırın.</div>
+      Uygulama QR'ı birkaç kez ölçüp kabini yerine sabitler; sonra kabinin içinde gezebilirsiniz.</div>
   </div>
 
-  <div class="kart">
+  <div class="kart editorKart">
     <h2>Plan ve QR yerleri</h2>
     <div class="not">Tekne planını (PDF) yükleyip kabinleri ve QR noktalarını belirlediğiniz ekran. Bilgisayarda kullanmanız önerilir.</div>
     <button class="ikincil" id="editorAc">Plan ve QR Düzenle</button>
@@ -292,9 +300,12 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { zipSync, strToU8 } from 'three/addons/libs/fflate.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const $ = id => document.getElementById(id);
 const VERI = JSON.parse($('SEPTEMAR_VERI').textContent);
+const MOBIL = matchMedia('(pointer:coarse)').matches || innerWidth < 760;
+if (MOBIL) document.body.classList.add('mobil');
 VERI.kabinler ||= []; VERI.qrlar ||= [];
 const params = new URLSearchParams(location.search);
 const blobModeller = {};   // bilgisayardan seçilen GLB'ler: ad → blob url
@@ -451,6 +462,7 @@ async function arModelYukle(url) {
     seffafUygula();
     kok.add(model);
     kontrolKur();
+    try { onizlemeKur(bb); } catch (e) { console.warn('önizleme', e); }
     const nQr = Object.keys(QRLAR).filter(k => k !== '__ESKI__').length;
     const oz = model.userData.ozet;
     durum($('modelDurum'), `Model hazır — ${fmt(boy.x)} × ${fmt(boy.y)} × ${fmt(boy.z)} mm${carpan !== 1 ? ' (mm birimli GLB)' : ''} · ${fmt(oz.once)} parça → ${oz.sonra} (gizli donanım ${oz.atlanan} çıkarıldı) · bu kabinde ${nQr} QR`, nQr ? 'ok' : 'uyari');
@@ -750,7 +762,7 @@ async function xrBaslat() {
   await renderer.xr.setSession(xrSession);
   glBinding = new XRWebGLBinding(xrSession, renderer.getContext()); glHazirla(renderer.getContext());
   sifirla(); renderer.setAnimationLoop(xrKare);
-  xrSession.addEventListener('end', () => { renderer.setAnimationLoop(null); xrModu = false; xrSession = null; fbo = null; overlay.style.display = 'none'; $('giris').style.display = 'flex'; });
+  xrSession.addEventListener('end', () => { renderer.setAnimationLoop(null); xrModu = false; xrSession = null; fbo = null; girisGoster(); });
 }
 
 /* ---- MOD 1b: WebXR resim takibi (iPhone / Variant Launch, ARKit) — QR resmi bulunur, kabin oturur ---- */
@@ -781,7 +793,7 @@ async function xrGoruntuBaslat() {
   try { const yerel = (window.XRWebGLLayer && XRWebGLLayer.getNativeFramebufferScaleFactor) ? XRWebGLLayer.getNativeFramebufferScaleFactor(xrSession) : 1; renderer.xr.setFramebufferScaleFactor(Math.max(1, Math.min(2, yerel || 1))); } catch (e) {}
   await renderer.xr.setSession(xrSession);
   sifirla(); mesaj('Duvardaki QR\'ı ekrana alın.'); renderer.setAnimationLoop(xrGoruntuKare);
-  xrSession.addEventListener('end', () => { renderer.setAnimationLoop(null); xrModu = false; xrSession = null; overlay.style.display = 'none'; $('giris').style.display = 'flex'; });
+  xrSession.addEventListener('end', () => { renderer.setAnimationLoop(null); xrModu = false; xrSession = null; girisGoster(); });
 }
 function xrGoruntuKare(time, frame) {
   kare++;
@@ -1151,6 +1163,7 @@ function slamDurdur() {
   if (slam) { slam.xs.remove(slam.isik, slam.yon); slam.rt?.dispose(); }
   scene.add(kok, qrCerceve); slam = null; xrModu = false;
   $('slamCanvas')?.remove(); $('ar').style.display = 'none'; $('giris').style.display = 'flex';
+  if (model && sonBB && !onz) setTimeout(() => { try { onizlemeKur(sonBB); } catch (e) {} }, 300);
 }
 
 let xrVar = false;
@@ -1164,6 +1177,7 @@ let xrVar = false;
   if (TARAYICI === 'Samsung Internet') durum($('cihazDurum'), 'Sayfa Samsung Internet\'te açıldı. AR için Chrome gerekiyor: sağ alttaki menüden "Diğer tarayıcıda aç" → Chrome seçin.', 'uyari');
 })();
 $('arBaslat').onclick = async () => {
+  onizlemeKapat();
   const izinler = [];
   try { if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') izinler.push(DeviceMotionEvent.requestPermission().catch(() => 'denied')); } catch (e) {}
   try { if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') izinler.push(DeviceOrientationEvent.requestPermission().catch(() => 'denied')); } catch (e) {}
@@ -1185,8 +1199,92 @@ $('tamEkranBtn').onclick = () => {
   try { if (!xrSession && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
 };
 $('menuAc').onclick = () => { $('ar').classList.remove('tamEkran'); };
+/* ---- Giriş ekranı önizlemesi: dönen 3B kabin + tekne planı (AR açılınca durur) ---- */
+let onz = null, sonBB = null;
+function onizlemeKapat() {   // AR'a geçerken önizlemenin grafik belleğini tamamen boşalt
+  if (!onz) return; const o = onz; onz = null;
+  try { o.ctl.dispose(); o.r.dispose(); o.r.forceContextLoss(); o.r.domElement.remove(); } catch (e) {}
+}
+function onizlemeKur(bb) {
+  sonBB = bb; const kap = $('onizleme3d');
+  if (!onz) {
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
+    kap.appendChild(r.domElement);
+    const sc = new THREE.Scene(); sc.environment = scene.environment;
+    sc.add(new THREE.HemisphereLight(0xffffff, 0x667788, 0.9)); const d = new THREE.DirectionalLight(0xffffff, 1.2); d.position.set(2, 4, 3); sc.add(d);
+    const cam = new THREE.PerspectiveCamera(38, 1, 0.05, 100);
+    const ctl = new OrbitControls(cam, r.domElement); ctl.autoRotate = true; ctl.autoRotateSpeed = 1.2; ctl.enableDamping = true; ctl.enablePan = false;
+    ctl.addEventListener('start', () => { ctl.autoRotate = false; clearTimeout(onz?.bekle); });
+    ctl.addEventListener('end', () => { onz.bekle = setTimeout(() => ctl.autoRotate = true, 3000); });
+    onz = { r, sc, cam, ctl, kopya: null, aktif: true, son: 0 };
+    const boyut = () => { const w = kap.clientWidth, h = kap.clientHeight; if (w && h) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); } };
+    new ResizeObserver(boyut).observe(kap); boyut();
+    const benim = r;
+    const dongu = (t) => {
+      if (!onz || onz.r !== benim) return;   // önizleme kapatıldı: döngü biter
+      requestAnimationFrame(dongu);
+      if (!onz.aktif || document.hidden || $('giris').style.display === 'none' || t - onz.son < 30) return;   // ~30 fps, AR'da durur
+      onz.son = t; ctl.update(); r.render(sc, cam);
+    };
+    requestAnimationFrame(dongu);
+  }
+  if (onz.kopya) onz.sc.remove(onz.kopya);
+  onz.kopya = model.clone(); onz.kopya.traverse(o => { if (o.isMesh) o.visible = true; }); onz.sc.add(onz.kopya);
+  const b = new THREE.Box3().setFromObject(onz.kopya), c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()), R = Math.max(sz.x, sz.z) * 0.95 + sz.y * 0.3;
+  onz.ctl.target.copy(c); onz.cam.position.set(c.x + R * 0.9, c.y + R * 1.05, c.z + R * 0.9); onz.ctl.update();
+  $('onizlemeYazi').style.display = 'none';
+  onizlemePlanCiz(bb);
+}
+function onizlemePlanCiz(bb) {
+  const P = VERI.plan, cv2 = $('onizlemePlan'), kb = kabinBul(kabin.id);
+  if (!P || !P.k || !kb || !kb.yer) { cv2.style.display = 'none'; return; }
+  const K = P.kirp || { x0: 0, y0: 0, x1: P.w, y1: P.h };
+  // kabinin plandaki kapladığı alan
+  const X0 = bb.min.x * 1000, X1 = bb.max.x * 1000, Z0 = bb.min.z * 1000, Z1 = bb.max.z * 1000;
+  const kose = [[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]].map(([X, Z]) => modeldenPlana(kb, X, Z));
+  const W = 1400, H = Math.max(200, Math.min(900, Math.round(W * (K.y1 - K.y0) / (K.x1 - K.x0))));
+  cv2.width = W; cv2.height = H; const g = cv2.getContext('2d');
+  const s = Math.min(W / (K.x1 - K.x0), H / (K.y1 - K.y0)), ox = (W - (K.x1 - K.x0) * s) / 2 - K.x0 * s, oy = (H - (K.y1 - K.y0) * s) / 2 - K.y0 * s;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.setTransform(s, 0, 0, s, ox, oy);
+  g.save(); g.beginPath(); g.rect(K.x0, K.y0, K.x1 - K.x0, K.y1 - K.y0); g.clip();
+  if (P.tur === 'dxf' && P.seg) {
+    const sg = P.seg, yol = new Path2D();
+    for (let i = 0; i < sg.length; i += 4) { yol.moveTo(sg[i], sg[i + 1]); yol.lineTo(sg[i + 2], sg[i + 3]); }
+    g.lineWidth = 1.2 / s; g.strokeStyle = '#8a93a6'; g.stroke(yol);
+  } else if (P.img) { const im = new Image(); im.onload = () => onizlemePlanCiz(bb); if (!onizlemePlanCiz._yuklendi) { onizlemePlanCiz._yuklendi = true; im.src = P.img; return; } }
+  g.restore();
+  g.beginPath(); kose.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath();
+  g.fillStyle = 'rgba(47,128,237,0.35)'; g.fill(); g.lineWidth = 4 / s; g.strokeStyle = '#2f80ed'; g.stroke();
+  const qq = aktifQr && aktifQr.kabin === kabin.id ? aktifQr : null;
+  if (qq) { g.fillStyle = '#eb2f2f'; g.strokeStyle = '#fff'; g.lineWidth = 3 / s; g.beginPath(); g.arc(qq.x, qq.y, 12 / s, 0, Math.PI * 2); g.fill(); g.stroke(); }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  cv2.style.display = 'block';
+}
+// AR'dan çıkış: giriş ekranını oturumun "kapandı" bildirimini beklemeden geri getir
+function girisGoster() {
+  const ar = $('ar'), gi = $('giris');
+  ar.classList.remove('tamEkran'); ar.style.display = 'none'; ar.style.background = '';
+  gi.style.display = 'flex'; gi.style.visibility = 'visible'; gi.style.opacity = '1';
+  document.body.style.background = ''; document.documentElement.style.background = '';
+  // AR görüntüleyicisinin gizlemiş olabileceği öğeleri geri aç
+  [...document.body.children].forEach(el => { if (el.id === 'giris') { el.style.removeProperty('visibility'); el.hidden = false; } });
+  try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) {}
+  window.scrollTo(0, 0);
+  if (model && sonBB && !onz) setTimeout(() => { try { onizlemeKur(sonBB); } catch (e) {} }, 300);
+}
 $('kapat').onclick = () => {
-  $('ar').classList.remove('tamEkran'); if (xrSession) xrSession.end(); else if (slam || $('slamCanvas')) slamDurdur(); else kameraDurdur(); };
+  if (xrSession) {
+    const ses = xrSession;
+    try { renderer.setAnimationLoop(null); } catch (e) {}
+    try { ses.end().catch(() => {}); } catch (e) {}
+    xrSession = null; xrModu = false; fbo = null;
+    girisGoster();
+    // giriş ekranı yine görünmüyorsa sayfayı yenile (QR/kabin bilgisi adreste korunur)
+    setTimeout(() => { const r = $('giris').getBoundingClientRect(); if (r.height < 50 || getComputedStyle($('giris')).visibility === 'hidden') location.reload(); }, 1500);
+  } else if (slam || $('slamCanvas')) slamDurdur();
+  else { kameraDurdur(); girisGoster(); }
+};
 
 /* =====================================================================
    PLAN DÜZENLEYİCİ
