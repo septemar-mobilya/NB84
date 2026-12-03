@@ -159,6 +159,7 @@
       <button class="ikincil" id="duzeltBtn" style="display:none">2. QR ile düzelt</button>
       <button class="ikincil" id="inceBtn">İnce ayar</button>
       <button class="ikincil" id="gizleBtn">Modeli gizle</button>
+      <button class="ikincil" id="kontrolBtn">Ölçü kontrol</button>
     </div>
   </div>
 </div>
@@ -263,6 +264,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { zipSync, strToU8 } from 'three/addons/libs/fflate.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const $ = id => document.getElementById(id);
 const VERI = JSON.parse($('SEPTEMAR_VERI').textContent);
@@ -319,6 +321,7 @@ function modeliHafiflet(sahne) {
   const yeni = new THREE.Group(); yeni.name = 'kabin';
   for (const { m, gs } of gruplar.values()) {
     if (m.sheen > 0 && m.sheenColor && m.sheenColor.getHex() === 0 && !m.sheenColorMap) m.sheen = 0;
+    ['map', 'normalMap', 'roughnessMap', 'metalnessMap'].forEach(k => { if (m[k]) { m[k].anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); m[k].needsUpdate = true; } });
     if (m.transmission > 0) { m.userData.asilOpak = 0.25; m.transmission = 0; m.roughness = Math.min(m.roughness ?? 0, 0.1); m.metalness = 0; m.opacity = 0.25; m.transparent = true; }
     const birlesik = gs.length === 1 ? gs[0] : mergeGeometries(gs, false);
     if (!birlesik) { gs.forEach(g => yeni.add(new THREE.Mesh(g, m))); continue; }
@@ -375,8 +378,10 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local');
 const scene = new THREE.Scene();
-scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.2));
-const dl = new THREE.DirectionalLight(0xffffff, 1.5); dl.position.set(1, 2, 1); scene.add(dl);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 0.8));
+const dl = new THREE.DirectionalLight(0xffffff, 1.0); dl.position.set(1, 2, 1); scene.add(dl);
+try { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); } catch (e) {}
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 100); camera.matrixAutoUpdate = false;
 const kok = new THREE.Group(); kok.matrixAutoUpdate = false; kok.visible = false; scene.add(kok);
 const qrCerceve = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1)), new THREE.LineBasicMaterial({ color: 0x27ae60 }));
@@ -413,6 +418,7 @@ async function arModelYukle(url) {
     model.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.userData.asilOpak === undefined) { m.userData.asilOpak = m.transparent ? m.opacity : 1; } }); });
     seffafUygula();
     kok.add(model);
+    kontrolKur();
     const nQr = Object.keys(QRLAR).filter(k => k !== '__ESKI__').length;
     const oz = model.userData.ozet;
     durum($('modelDurum'), `Model hazır — ${fmt(boy.x)} × ${fmt(boy.y)} × ${fmt(boy.z)} mm${carpan !== 1 ? ' (mm birimli GLB)' : ''} · ${fmt(oz.once)} parça → ${oz.sonra} (gizli donanım ${oz.atlanan} çıkarıldı) · bu kabinde ${nQr} QR`, nQr ? 'ok' : 'uyari');
@@ -460,6 +466,28 @@ function seffafUygula() {
   }); });
 }
 $('seffaf').oninput = seffafUygula;
+// Ölçü kontrol: kabindeki tüm QR etiketlerinin modele göre olması gereken yerleri (yeşil çerçeve + artı).
+// Kabin 1/1 ve doğru yerdeyse çerçeveler duvardaki basılı etiketlerin tam üstüne oturur.
+let kontrolGrup = null;
+function kontrolKur() {
+  if (kontrolGrup) kok.remove(kontrolGrup);
+  kontrolGrup = new THREE.Group(); kontrolGrup.visible = false;
+  const mat = new THREE.LineBasicMaterial({ color: 0x00ff66, depthTest: false, transparent: true }), artiMat = new THREE.LineBasicMaterial({ color: 0xff2d55, depthTest: false, transparent: true });
+  for (const [kod, v] of Object.entries(QRLAR)) {
+    const g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(v.T);
+    const b = v.boy / 2, pts = [];
+    [0.0, 0.004, 0.008].forEach(d => { const k = b + d; pts.push(-k, -k, 0.002, k, -k, 0.002, k, -k, 0.002, k, k, 0.002, k, k, 0.002, -k, k, 0.002, -k, k, 0.002, -k, -k, 0.002); });
+    const cer = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)), mat); cer.renderOrder = 999;
+    const a = 0.03, arti = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-a, 0, 0.002, a, 0, 0.002, 0, -a, 0.002, 0, a, 0.002], 3)), artiMat); arti.renderOrder = 999;
+    g.add(cer, arti); kontrolGrup.add(g);
+  }
+  kok.add(kontrolGrup);
+}
+$('kontrolBtn').onclick = () => {
+  if (!kontrolGrup) return; kontrolGrup.visible = !kontrolGrup.visible;
+  $('kontrolBtn').textContent = kontrolGrup.visible ? 'Kontrolü kapat' : 'Ölçü kontrol';
+  if (kontrolGrup.visible) mesaj('Yeşil çerçeveler duvardaki QR etiketlerinin tam üstüne oturuyorsa kabin 1/1 ve doğru yerde. Özellikle uzaktaki etikete bakın.');
+};
 $('gizleBtn').onclick = () => { if (!model) return; model.visible = !model.visible; $('gizleBtn').textContent = model.visible ? 'Modeli gizle' : 'Modeli göster'; };
 
 /* ---- QR poz hesabı (homografi) ---- */
@@ -658,6 +686,7 @@ async function xrBaslat() {
   const overlay = $('ar');
   xrSession = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['camera-access', 'local'], optionalFeatures: ['dom-overlay'], domOverlay: { root: overlay } });
   xrModu = true; overlay.style.display = 'block'; overlay.style.background = 'transparent'; $('video').style.display = 'none';
+  try { const yerel = (window.XRWebGLLayer && XRWebGLLayer.getNativeFramebufferScaleFactor) ? XRWebGLLayer.getNativeFramebufferScaleFactor(xrSession) : 1; renderer.xr.setFramebufferScaleFactor(Math.max(1, Math.min(2, yerel || 1))); } catch (e) {}
   await renderer.xr.setSession(xrSession);
   glBinding = new XRWebGLBinding(xrSession, renderer.getContext()); glHazirla(renderer.getContext());
   sifirla(); renderer.setAnimationLoop(xrKare);
@@ -687,6 +716,7 @@ async function xrGoruntuBaslat() {
   const overlay = $('ar');
   xrSession = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['image-tracking', 'local'], optionalFeatures: ['dom-overlay'], domOverlay: { root: overlay }, trackedImages: izlenen });
   xrModu = true; overlay.style.display = 'block'; overlay.style.background = 'transparent'; $('video').style.display = 'none';
+  try { const yerel = (window.XRWebGLLayer && XRWebGLLayer.getNativeFramebufferScaleFactor) ? XRWebGLLayer.getNativeFramebufferScaleFactor(xrSession) : 1; renderer.xr.setFramebufferScaleFactor(Math.max(1, Math.min(2, yerel || 1))); } catch (e) {}
   await renderer.xr.setSession(xrSession);
   sifirla(); mesaj('Duvardaki QR\'ı ekrana alın.'); renderer.setAnimationLoop(xrGoruntuKare);
   xrSession.addEventListener('end', () => { renderer.setAnimationLoop(null); xrModu = false; xrSession = null; overlay.style.display = 'none'; $('giris').style.display = 'flex'; });
