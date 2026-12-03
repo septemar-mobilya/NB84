@@ -636,7 +636,13 @@ function mesaj(t) { $('mesaj').textContent = t; }
 
 /* ---- MOD 1: WebXR (Android) ---- */
 let xrModu = false, xrSession = null, glBinding = null, fbo = null, prog = null, vbo = null, cevir = false, kare = 0, okumaW = 0, okumaH = 0, piks = null, basarisiz = 0;
-async function xrDestek() { if (!navigator.xr) return false; try { return await navigator.xr.isSessionSupported('immersive-ar'); } catch (e) { return false; } }
+// Google AR servisi bazı eski telefonlarda çöküp hiç cevap vermiyor: 5 sn içinde cevap yoksa desteklenmiyor say
+async function xrDestek() {
+  if (!navigator.xr) return false;
+  try { return await Promise.race([navigator.xr.isSessionSupported('immersive-ar'), new Promise(ok => setTimeout(() => ok('zaman'), 5000))]).then(v => { if (v === 'zaman') { xrZamanAsimi = true; return false; } return !!v; }); }
+  catch (e) { return false; }
+}
+let xrZamanAsimi = false;
 function glHazirla(gl) {
   const vs = `attribute vec2 p; varying vec2 uv; uniform float cv; void main(){ uv = p*0.5+0.5; if(cv>0.5) uv.y = 1.0-uv.y; gl_Position = vec4(p,0.,1.); }`;
   const fs = `precision mediump float; varying vec2 uv; uniform sampler2D t; void main(){ gl_FragColor = texture2D(t, uv); }`;
@@ -1121,6 +1127,7 @@ let xrVar = false;
   if (IOS && QL) { $('arBaslat').textContent = 'Hızlı kamera görünümü (gezinmesiz)'; $('arBaslat').className = 'ikincil'; }
   durum($('cihazDurum'), xrVar ? `Tam AR (${IOS ? 'Apple ARKit' : 'Google ARCore'}): QR okununca kabin sabitlenir, içinde gezilir.` : 'Uygulamanın kendi AR takibi kullanılacak: QR bir kez okunur, kabin sabitlenir, içinde gezilir.', 'ok');
   if (!xrVar) slamYukle().catch(() => {});   // motoru önceden indir
+  if (xrZamanAsimi) durum($('cihazDurum'), 'Bu telefonda Google AR servisi cevap vermedi (Play Store\'dan "Google Play Services for AR" güncellenebilir). Uygulamanın kendi takip modu kullanılacak.', 'uyari');
   if (TARAYICI === 'Samsung Internet') durum($('cihazDurum'), 'Sayfa Samsung Internet\'te açıldı. AR için Chrome gerekiyor: sağ alttaki menüden "Diğer tarayıcıda aç" → Chrome seçin.', 'uyari');
 })();
 $('arBaslat').onclick = async () => {
