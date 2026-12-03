@@ -2,6 +2,8 @@
 <html lang="tr"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
+<script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&amp;redirect=true"></script>
 <title>Septemar AR – Kabin Yerleştirme</title>
 <style>
   :root { --lac:#0d1b2e; --lac2:#13263f; --mavi:#2f80ed; --yesil:#27ae60; --sari:#f2c94c; --kirmizi:#eb5757; --yazi:#e8eef7; }
@@ -415,6 +417,7 @@ async function arModelYukle(url) {
     const oz = model.userData.ozet;
     durum($('modelDurum'), `Model hazır — ${fmt(boy.x)} × ${fmt(boy.y)} × ${fmt(boy.z)} mm${carpan !== 1 ? ' (mm birimli GLB)' : ''} · ${fmt(oz.once)} parça → ${oz.sonra} (gizli donanım ${oz.atlanan} çıkarıldı) · bu kabinde ${nQr} QR`, nQr ? 'ok' : 'uyari');
     $('arBaslat').disabled = false; if (IOS) iosHazirla();
+    xrGoruntuHazir = goruntuleriHazirla().catch(e => { xrGoruntuHazir = null; return []; });
   } catch (e) { durum($('modelDurum'), `Model açılamadı: "${kabin.model}". Dosya adı aynı mı, dosya bu sayfayla aynı klasörde mi?`, 'hata'); }
 }
 if (kabin.model) arModelYukle(modelUrl(kabin.model));
@@ -659,6 +662,55 @@ async function xrBaslat() {
   glBinding = new XRWebGLBinding(xrSession, renderer.getContext()); glHazirla(renderer.getContext());
   sifirla(); renderer.setAnimationLoop(xrKare);
   xrSession.addEventListener('end', () => { renderer.setAnimationLoop(null); xrModu = false; xrSession = null; fbo = null; overlay.style.display = 'none'; $('giris').style.display = 'flex'; });
+}
+
+/* ---- MOD 1b: WebXR resim takibi (iPhone / Variant Launch, ARKit) — QR resmi bulunur, kabin oturur ---- */
+let xrGoruntuListe = [], xrGoruntuHazir = null;
+// Etiketlerdeki QR'ların resimleri (AR başlamadan önce hazır olmalı)
+async function goruntuleriHazirla() {
+  const liste = VERI.qrlar.filter(q => q.kabin === kabin.id && QRLAR[q.kod]);
+  const izlenen = [];
+  for (const q of liste) {
+    const png = await qrPng(qrAdres(q.kod));
+    izlenen.push({ image: await createImageBitmap(new Blob([png], { type: 'image/png' })), widthInMeters: q.boy / 1000 });
+  }
+  xrGoruntuListe = liste; return izlenen;
+}
+// Görüntü uzayından QR çerçevesine olası dönüşler; yukarısı dünyaya, yüzü kameraya bakan seçilir
+const GORUNTU_ADAY = [new THREE.Matrix4().makeRotationX(-Math.PI / 2), new THREE.Matrix4().makeRotationX(Math.PI / 2),
+  new THREE.Matrix4().makeRotationY(Math.PI).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2)),
+  new THREE.Matrix4().makeRotationY(Math.PI).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)),
+  new THREE.Matrix4(), new THREE.Matrix4().makeRotationY(Math.PI)];
+async function xrGoruntuBaslat() {
+  const izlenen = await (xrGoruntuHazir || (xrGoruntuHazir = goruntuleriHazirla()));
+  if (!izlenen.length) throw new Error('bu kabinde QR yok');
+  const overlay = $('ar');
+  xrSession = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['image-tracking', 'local'], optionalFeatures: ['dom-overlay'], domOverlay: { root: overlay }, trackedImages: izlenen });
+  xrModu = true; overlay.style.display = 'block'; overlay.style.background = 'transparent'; $('video').style.display = 'none';
+  await renderer.xr.setSession(xrSession);
+  sifirla(); mesaj('Duvardaki QR\'ı ekrana alın.'); renderer.setAnimationLoop(xrGoruntuKare);
+  xrSession.addEventListener('end', () => { renderer.setAnimationLoop(null); xrModu = false; xrSession = null; overlay.style.display = 'none'; $('giris').style.display = 'flex'; });
+}
+function xrGoruntuKare(time, frame) {
+  kare++;
+  if (frame && frame.getImageTrackingResults && (!kilitli || duzeltModu || kare % 6 === 0)) {
+    const ref = renderer.xr.getReferenceSpace(), bak = frame.getViewerPose(ref);
+    const kam = bak ? new THREE.Vector3(bak.transform.position.x, bak.transform.position.y, bak.transform.position.z) : null;
+    for (const r of frame.getImageTrackingResults()) {
+      if (r.trackingState !== 'tracked') continue;
+      const q = xrGoruntuListe[r.index]; if (!q || !QRLAR[q.kod]) continue;
+      const poz = frame.getPose(r.imageSpace, ref); if (!poz) continue;
+      const M = new THREE.Matrix4().fromArray(poz.transform.matrix), mp = new THREE.Vector3().setFromMatrixPosition(M);
+      let en = null, puan = -9;
+      for (const A of GORUNTU_ADAY) {
+        const m = M.clone().multiply(A), y = new THREE.Vector3().setFromMatrixColumn(m, 1), z = new THREE.Vector3().setFromMatrixColumn(m, 2);
+        const p = y.y + (kam ? Math.sign(z.dot(kam.clone().sub(mp))) * 0.5 : 0);
+        if (p > puan) { puan = p; en = m; }
+      }
+      if (en && new THREE.Vector3().setFromMatrixColumn(en, 1).y > 0.5) olcumEkle(q.kod, en, q.boy / 1000);
+    }
+  }
+  renderer.render(scene, camera);
 }
 
 /* ---- MOD 2: Kamera (iPhone vb.) ---- */
@@ -1014,7 +1066,7 @@ let xrVar = false;
   if (!window.isSecureContext) { durum($('cihazDurum'), 'AR için sayfa https:// adresinden açılmalı (GitHub Pages uygundur). Plan düzenleme bilgisayarda bu şekilde de çalışır.', 'uyari'); return; }
   xrVar = await xrDestek();
   if (IOS && QL) { $('arBaslat').textContent = 'Hızlı kamera görünümü (gezinmesiz)'; $('arBaslat').className = 'ikincil'; }
-  durum($('cihazDurum'), xrVar ? 'Tam AR (Google AR): QR bir kez okunur, kabin sabitlenir, içinde gezilir.' : 'Uygulamanın kendi AR takibi kullanılacak: QR bir kez okunur, kabin sabitlenir, içinde gezilir.', 'ok');
+  durum($('cihazDurum'), xrVar ? `Tam AR (${IOS ? 'Apple ARKit' : 'Google ARCore'}): QR okununca kabin sabitlenir, içinde gezilir.` : 'Uygulamanın kendi AR takibi kullanılacak: QR bir kez okunur, kabin sabitlenir, içinde gezilir.', 'ok');
   if (!xrVar) slamYukle().catch(() => {});   // motoru önceden indir
   if (TARAYICI === 'Samsung Internet') durum($('cihazDurum'), 'Sayfa Samsung Internet\'te açıldı. AR için Chrome gerekiyor: sağ alttaki menüden "Diğer tarayıcıda aç" → Chrome seçin.', 'uyari');
 })();
@@ -1026,7 +1078,10 @@ $('arBaslat').onclick = async () => {
   if (izinSonuc.includes('denied')) durum($('cihazDurum'), 'Hareket ve yön izni verilmedi; gezinme için gerekli. Safari ayarlarından izin verip sayfayı yenileyin.', 'uyari');
   $('giris').style.display = 'none';
   try {
-    if (xrVar) { try { await xrBaslat(); return; } catch (e) { console.warn('WebXR açılamadı, kendi takip motoruna geçiliyor', e); } }
+    if (xrVar) {
+      const sira = IOS ? [xrGoruntuBaslat, xrBaslat] : [xrBaslat, xrGoruntuBaslat];
+      for (const f of sira) { try { await f(); return; } catch (e) { console.warn('WebXR modu açılamadı:', f.name, e); } }
+    }
     try { await slamBaslat(); return; } catch (e) { console.warn('Takip motoru açılamadı, kamera görünümüne geçiliyor', e); if (slam || $('slamCanvas')) slamDurdur(); $('giris').style.display = 'none'; }
     await kameraBaslat();
   } catch (e) { $('giris').style.display = 'flex'; durum($('cihazDurum'), 'Kamera açılamadı: ' + e.message, 'hata'); }
