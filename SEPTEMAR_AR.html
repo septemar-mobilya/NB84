@@ -389,7 +389,8 @@ try { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.from
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 100); camera.matrixAutoUpdate = false;
 const kok = new THREE.Group(); kok.matrixAutoUpdate = false; kok.visible = false; scene.add(kok);
-const qrCerceve = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1)), new THREE.LineBasicMaterial({ color: 0x27ae60 }));
+const qrCerceve = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1)), new THREE.LineBasicMaterial({ color: 0x00ff66, depthTest: false, transparent: true }));
+qrCerceve.renderOrder = 999;
 qrCerceve.matrixAutoUpdate = false; qrCerceve.visible = false; scene.add(qrCerceve);
 let model = null, eskiT = null; // eskiT: QR_ETIKET / orijin (plansız eski yöntem)
 
@@ -539,7 +540,8 @@ function qrTani(kod) {
 }
 
 /* ---- ölçümler ---- */
-const HEDEF = 20, DUZELT_HEDEF = 15;
+const HEDEF = 12, DUZELT_HEDEF = 12;
+let sapmaSay = 0;
 let olc = {}, kilitli = false, duzeltModu = false, qrDunya = null, C = new THREE.Matrix4();
 function ortalama(dizi) {
   const p = new THREE.Vector3(); const q0 = dizi[0].q; let qx = 0, qy = 0, qz = 0, qw = 0;
@@ -552,7 +554,14 @@ function olcumEkle(kod, m, boy) {
   qrCerceve.matrix.copy(m).multiply(new THREE.Matrix4().makeScale(boy, boy, 1)); qrCerceve.matrixWorldNeedsUpdate = true; qrCerceve.visible = true;
   if (!xrModu && anaKod && kod !== anaKod) { olc = {}; anaKod = null; }      // kamera modu: görünen QR'a geç
   const dizi = (olc[kod] ||= []);
-  if (dizi.length) { const o = ortalama(dizi); if (o.p.distanceTo(p) > 0.05 || o.q.angleTo(q) > THREE.MathUtils.degToRad(6)) dizi.length = 0; }
+  if (dizi.length) {
+    const o = ortalama(dizi);
+    if (o.p.distanceTo(p) > 0.05 || o.q.angleTo(q) > THREE.MathUtils.degToRad(6)) {
+      if (++sapmaSay < 3) return;            // tek tük hatalı okumayı atla
+      dizi.length = 0;                        // art arda 3 farklı okuma: QR/telefon gerçekten değişmiş, baştan başla
+    }
+  }
+  sapmaSay = 0;
   dizi.push({ p, q }); if (!xrModu && dizi.length > 7) dizi.shift();
   if (!anaKod) { anaKod = kod; inceYukle(kod); }
   if (kod === anaKod && !kilitli) {
@@ -561,7 +570,7 @@ function olcumEkle(kod, m, boy) {
       const hedef = slam ? 10 : HEDEF;
       ilerleme(dizi.length / hedef); if (!slam) mesaj(`${kod === '__ESKI__' ? 'QR' : kod} okunuyor… ${dizi.length}/${hedef} — telefonu sabit tutun.`);
       if (dizi.length >= hedef) {
-        kilitli = true; $('nisan').style.display = 'none'; qrCerceve.visible = false;
+        kilitli = true; $('nisan').style.display = 'none'; qrCerceve.visible = false; konumGuncelle();
         const diger = Object.keys(QRLAR).filter(k => k !== anaKod && k !== '__ESKI__').length;
         $('duzeltBtn').style.display = diger ? '' : 'none';
         mesaj(slam ? '✔ Kabin sabitlendi, içinde gezebilirsiniz.' : '✔ Kabin sabitlendi, içinde gezebilirsiniz.' + (diger ? ' Daha hassas yön için kabindeki başka bir QR\'a gidip "2. QR ile düzelt"e basın.' : ''));
@@ -598,7 +607,8 @@ function otoDuzelt(kod, o) {
 function modelDunya() { return C.clone().multiply(qrDunya).multiply(inceMatris()).multiply(QRLAR[anaKod].T.clone().invert()); }
 function konumGuncelle() {
   if (!qrDunya || !anaKod || !QRLAR[anaKod]) return;
-  kok.matrix.copy(modelDunya()); kok.matrixWorldNeedsUpdate = true; kok.visible = true;
+  kok.matrix.copy(modelDunya()); kok.matrixWorldNeedsUpdate = true;
+  kok.visible = kilitli || !xrModu || !!slam;   // tam AR'da kabin sabitlenince görünür; okurken QR kapanmasın
 }
 function yonDuzelt(kod2, p2) {
   const M = modelDunya();
@@ -616,7 +626,7 @@ function yonDuzelt(kod2, p2) {
 }
 const qrDunyaMerkez = () => new THREE.Vector3().setFromMatrixPosition(qrDunya);
 function sifirla() {
-  kamKilit = null; olc = {}; try { slamYerlesti = false; } catch (e) {} kilitli = false; duzeltModu = false; qrDunya = null; anaKod = null; C = new THREE.Matrix4();
+  kamKilit = null; olc = {}; sapmaSay = 0; try { slamYerlesti = false; } catch (e) {} kilitli = false; duzeltModu = false; qrDunya = null; anaKod = null; C = new THREE.Matrix4();
   kok.visible = false; qrCerceve.visible = false; $('nisan').style.display = ''; $('duzeltBtn').style.display = 'none'; ilerleme(0);
   mesaj('QR aranıyor… Duvardaki QR\'ı ekranın ortasına alın (40–80 cm).');
 }
