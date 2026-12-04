@@ -397,29 +397,77 @@ function normalize(sahne, yukari = 'oto') {
 //  - görünmeyen donanım (menteşe, bağlantı, vida, ray, mekanizma) çıkarılır
 //  - aynı malzemeli parçalar tek parçada birleşir (binlerce çizim çağrısı → malzeme sayısı kadar)
 //  - görüntüye katkısı olmayan siyah "sheen" kapatılır; gerçek ışık geçirgenliği (transmission) saydam cama çevrilir
+// Hücre birleştirme ile inceltme: aynı küçük hücrede ve aynı yöne bakan köşeler tek köşede birleşir (keskin kenarlar korunur)
+function sadeDizi(pos, nor, uv, idx, hucre) {
+  const n = pos.length / 3, D = [];
+  for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) if (x || y || z) { const l = Math.hypot(x, y, z); D.push(x / l, y / l, z / l); }
+  const harita = new Map(), yeniNo = new Int32Array(n), topP = [], topN = [], topU = [], say = [];
+  for (let i = 0; i < n; i++) {
+    const px = pos[i * 3], py = pos[i * 3 + 1], pz = pos[i * 3 + 2];
+    let b = 0;
+    if (nor) { let en = -2; const nx = nor[i * 3], ny = nor[i * 3 + 1], nz = nor[i * 3 + 2];
+      for (let k = 0; k < 26; k++) { const d = D[k * 3] * nx + D[k * 3 + 1] * ny + D[k * 3 + 2] * nz; if (d > en) { en = d; b = k; } } }
+    const ix = Math.floor(px / hucre) & 0xffff, iy = Math.floor(py / hucre) & 0xffff, iz = Math.floor(pz / hucre) & 0xffff;
+    const anahtar = ix * 137438953472 + iy * 2097152 + iz * 32 + b;
+    let k = harita.get(anahtar);
+    if (k === undefined) { k = say.length; harita.set(anahtar, k); say.push(0); topP.push(0, 0, 0); topN.push(0, 0, 0); topU.push(0, 0); }
+    yeniNo[i] = k; say[k]++;
+    topP[k * 3] += px; topP[k * 3 + 1] += py; topP[k * 3 + 2] += pz;
+    if (nor) { topN[k * 3] += nor[i * 3]; topN[k * 3 + 1] += nor[i * 3 + 1]; topN[k * 3 + 2] += nor[i * 3 + 2]; }
+    if (uv) { topU[k * 2] += uv[i * 2]; topU[k * 2 + 1] += uv[i * 2 + 1]; }
+  }
+  const m = say.length, P = new Float32Array(m * 3), N = nor ? new Float32Array(m * 3) : null, U = uv ? new Float32Array(m * 2) : null;
+  for (let k = 0; k < m; k++) {
+    const c = say[k]; P[k * 3] = topP[k * 3] / c; P[k * 3 + 1] = topP[k * 3 + 1] / c; P[k * 3 + 2] = topP[k * 3 + 2] / c;
+    if (N) { const x = topN[k * 3], y = topN[k * 3 + 1], z = topN[k * 3 + 2], l = Math.hypot(x, y, z) || 1; N[k * 3] = x / l; N[k * 3 + 1] = y / l; N[k * 3 + 2] = z / l; }
+    if (U) { U[k * 2] = topU[k * 2] / c; U[k * 2 + 1] = topU[k * 2 + 1] / c; }
+  }
+  const I = new Uint32Array(idx.length); let t = 0;
+  for (let i = 0; i < idx.length; i += 3) { const a = yeniNo[idx[i]], b = yeniNo[idx[i + 1]], c = yeniNo[idx[i + 2]]; if (a !== b && b !== c && a !== c) { I[t++] = a; I[t++] = b; I[t++] = c; } }
+  return { P, N, U, I: I.slice(0, t) };
+}
 function modeliHafiflet(sahne, hareketliler = []) {
   sahne.updateMatrixWorld(true);
   const gruplar = new Map(), tekil = [], v = new THREE.Vector3(); let once = 0, atlanan = 0;
   const hDugum = new Map(hareketliler.map(h => [h.node, h])); hareketliler.forEach(h => (h.ekler || []).forEach(e => hDugum.set(e, h)));
   const hGruplar = new Map(hareketliler.map(h => [h.id, new Map()]));
   const hangiHareketli = o => { let r = hDugum.get(o) || null; o.traverseAncestors(a => { if (!r && hDugum.has(a)) r = hDugum.get(a); }); return r; };
+  // Çok ağır modellerde (3 milyon üçgenden fazla) aşırı ayrıntılı parçaları (kol, kilit, barel…) incelt: telefon belleği yetsin
+  let topUcgen = 0; sahne.traverse(o => { if (o.isMesh) topUcgen += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+  const agir = topUcgen > 3e6; let inceltilen = 0, ucgenOnce = 0, ucgenSonra = 0;
   const f32 = (a, n, k) => { const out = new Float32Array(n * k); if (a) for (let i = 0; i < n; i++) { out[i * k] = a.getX(i); if (k > 1) out[i * k + 1] = a.getY(i); if (k > 2) out[i * k + 2] = a.getZ(i); } return new THREE.BufferAttribute(out, k); };
   sahne.traverse(o => {
     if (!o.isMesh) return; once++;
     let gorunur = o.visible; o.traverseAncestors(a => { if (a.visible === false) gorunur = false; });
     if (!gorunur || gizliDonanim(o)) { atlanan++; return; }
     if (Array.isArray(o.material)) { const k = o.clone(); k.matrixAutoUpdate = false; k.matrix.copy(o.matrixWorld); tekil.push(k); return; }
-    const g0 = o.geometry, n = g0.attributes.position.count, g = new THREE.BufferGeometry();
+    const g0 = o.geometry, n = g0.attributes.position.count; let g = new THREE.BufferGeometry();
+    const uc = (g0.index ? g0.index.count : n) / 3;
+    if (agir && uc > 15000 && g0.index) {   // 2,5 mm'lik hücrelerde birleştir (yüzey yönleri ayrı: keskin kenarlar kalır)
+      const P = f32(g0.attributes.position, n, 3).array, N = g0.attributes.normal ? f32(g0.attributes.normal, n, 3).array : null, U = g0.attributes.uv ? f32(g0.attributes.uv, n, 2).array : null;
+      const r = sadeDizi(P, N, U, Uint32Array.from(g0.index.array), 0.0025 / (o.matrixWorld.getMaxScaleOnAxis() || 1));
+      g.setAttribute('position', new THREE.BufferAttribute(r.P, 3)); if (r.N) g.setAttribute('normal', new THREE.BufferAttribute(r.N, 3));
+      g.setAttribute('uv', r.U ? new THREE.BufferAttribute(r.U, 2) : new THREE.BufferAttribute(new Float32Array(r.P.length / 3 * 2), 2));
+      g.setIndex(new THREE.BufferAttribute(r.I, 1)); inceltilen++; ucgenOnce += uc; ucgenSonra += r.I.length / 3;
+      if (!g.attributes.normal) g.computeVertexNormals();
+      o.geometry = new THREE.BufferGeometry(); g0.dispose();   // asıl geometrinin belleği boşalsın
+      g.applyMatrix4(o.matrixWorld);
+      const h = hangiHareketli(o), hedefMap = h ? hGruplar.get(h.id) : gruplar;
+      const m = o.material; if (!hedefMap.has(m.uuid)) hedefMap.set(m.uuid, { m, gs: [] }); hedefMap.get(m.uuid).gs.push(g);
+      return;
+    }
     g.setAttribute('position', f32(g0.attributes.position, n, 3));
     if (g0.attributes.normal) g.setAttribute('normal', f32(g0.attributes.normal, n, 3));
     g.setAttribute('uv', f32(g0.attributes.uv, n, 2));
     if (g0.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from(g0.index.array), 1));
     else { const ix = new Uint32Array(n); for (let i = 0; i < n; i++) ix[i] = i; g.setIndex(new THREE.BufferAttribute(ix, 1)); }
     if (!g.attributes.normal) g.computeVertexNormals();
+    if (agir) { o.geometry = new THREE.BufferGeometry(); g0.dispose(); }
     g.applyMatrix4(o.matrixWorld);
     const h = hangiHareketli(o), hedefMap = h ? hGruplar.get(h.id) : gruplar;
     const m = o.material; if (!hedefMap.has(m.uuid)) hedefMap.set(m.uuid, { m, gs: [] }); hedefMap.get(m.uuid).gs.push(g);
   });
+  if (inceltilen) console.log(`Ağır model inceltildi: ${inceltilen} parça, ${(ucgenOnce / 1e6).toFixed(2)} M → ${(ucgenSonra / 1e6).toFixed(2)} M üçgen`);
   const yeni = new THREE.Group(); yeni.name = 'kabin';
   const islenen = new Set();
   const birlestir = (harita, hedef) => {
@@ -437,7 +485,7 @@ function modeliHafiflet(sahne, hareketliler = []) {
   }
   birlestir(gruplar, yeni);
   tekil.forEach(k => yeni.add(k));
-  yeni.userData.ozet = { once, sonra: yeni.children.length, atlanan, hareketli: hareketliler.length };
+  yeni.userData.ozet = { once, sonra: yeni.children.length, atlanan, hareketli: hareketliler.length, inceltilen, ucgenOnce, ucgenSonra };
   return yeni;
 }
 function malzemeHazirla(m) {
@@ -786,7 +834,7 @@ async function arModelYukle(url) {
     try { onizlemeKur(bb); } catch (e) { console.warn('önizleme', e); }
     const nQr = Object.keys(QRLAR).filter(k => k !== '__ESKI__').length;
     const oz = model.userData.ozet;
-    durum($('modelDurum'), `Model hazır — ${fmt(boy.x)} × ${fmt(boy.y)} × ${fmt(boy.z)} mm${carpan !== 1 ? ' (mm birimli GLB)' : ''} · ${fmt(oz.once)} parça → ${oz.sonra} (gizli donanım ${oz.atlanan} çıkarıldı) · bu kabinde ${nQr} QR`, nQr ? 'ok' : 'uyari');
+    durum($('modelDurum'), `Model hazır — ${fmt(boy.x)} × ${fmt(boy.y)} × ${fmt(boy.z)} mm${carpan !== 1 ? ' (mm birimli GLB)' : ''} · ${fmt(oz.once)} parça → ${oz.sonra} (gizli donanım ${oz.atlanan} çıkarıldı) · bu kabinde ${nQr} QR` + (oz.inceltilen ? ` · ağır model: ${oz.inceltilen} aşırı ayrıntılı parça inceltildi (${(oz.ucgenOnce / 1e6).toFixed(1)} → ${(oz.ucgenSonra / 1e6).toFixed(1)} M üçgen)` : ''), nQr ? 'ok' : 'uyari');
     $('arBaslat').disabled = false; if (IOS) iosHazirla();
     xrGoruntuHazir = goruntuleriHazirla().catch(e => { xrGoruntuHazir = null; return []; });
   } catch (e) { durum($('modelDurum'), `Model açılamadı: "${kabin.model}". Dosya adı aynı mı, dosya bu sayfayla aynı klasörde mi?`, 'hata'); }
@@ -1233,7 +1281,7 @@ function zipHizali(files) { // USDZ: sıkıştırmasız, 64 bayt hizalı
 }
 // USDA yazıcı: dokular JPEG olarak korunur, aynı malzemeli parçalar birleşir,
 // sadece görünmeyen donanım (menteşe, bağlantı, vida, ray, mekanizma) atlanır.
-const GIZLI_DONANIM = /MENTESE|MENTEŞE|FASTMOUNT|(^|[_\s-])D[İIi]Ş\d*([_\s-]|$)|V[İI]DA|TANDEM|MANDAL|SWOODBox|ÇIT_ÇIT|MEKAN[İI]ZMA/i;
+const GIZLI_DONANIM = /MENTESE|MENTEŞE|KAPAT[IİıiI]C[IİıiI]|FASTMOUNT|(^|[_\s-])D[İIi]Ş\d*([_\s-]|$)|V[İI]DA|TANDEM|MANDAL|SWOODBox|ÇIT_ÇIT|MEKAN[İI]ZMA/i;
 function gizliDonanim(o) { if (GIZLI_DONANIM.test(o.name || '')) return true; let g = false; o.traverseAncestors(a => { if (a.name && GIZLI_DONANIM.test(a.name)) g = true; }); return g; }
 async function dokuJpg(tex) {
   const im = tex.image, c = document.createElement('canvas'), olc = Math.min(1, 2048 / Math.max(im.width, im.height));
