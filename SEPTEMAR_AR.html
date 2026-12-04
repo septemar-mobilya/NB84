@@ -32,6 +32,14 @@
   #onizleme3d { position:relative; height:260px; border-radius:12px; overflow:hidden; background:radial-gradient(ellipse at 50% 40%, #2a4466 0%, #0b1626 75%); touch-action:none; }
   #onizleme3d canvas { display:block; width:100% !important; height:100% !important; }
   #onizlemeYazi { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:14px; opacity:.75; pointer-events:none; }
+  #hareketPanel { display:none; flex-direction:column; gap:6px; }
+  #hareketPanel .hSatir { display:grid; grid-template-columns:1fr auto; gap:6px; align-items:center; background:#0b1626; border-radius:8px; padding:7px 9px; font-size:12px; }
+  #hareketPanel .hSatir .ad { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #hareketPanel .hSatir .ad small { opacity:.6; margin-left:6px; }
+  #hareketPanel .hSatir .dg { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+  #hareketPanel .hSatir button { padding:5px 8px; font-size:12px; }
+  #hareketPanel .hSatir.iptal .ad { opacity:.45; text-decoration:line-through; }
+  body.mobil #hareketPanel { display:none !important; }
   #onizlemePlan { display:none; width:100%; border-radius:10px; background:#fff; }
   /* Telefon: sadece müşteriye gereken bilgiler */
   body.mobil #qrBilgi, body.mobil #dosyaBtn, body.mobil .editorKart { display:none !important; }
@@ -139,6 +147,8 @@
     <div id="qrBilgi" class="durum" style="display:none"></div>
     <select id="kabinSec"></select>
     <div id="onizleme3d"><div id="onizlemeYazi">Model yükleniyor…</div></div>
+    <div class="sira" id="hareketDugmeler" style="display:none"><button class="ikincil kucuk tumKapakBtn">Kapakları aç</button><span class="not">Kapak ve çekmecelere dokunarak da açabilirsiniz.</span></div>
+    <div id="hareketPanel"></div>
     <canvas id="onizlemePlan"></canvas>
     <div id="modelDurum" class="durum">Model bekleniyor…</div>
     <input type="file" id="dosyaSec" accept=".glb,.gltf" style="display:none">
@@ -195,6 +205,7 @@
       <button class="ikincil" id="inceBtn">İnce ayar</button>
       <button class="ikincil" id="gizleBtn">Modeli gizle</button>
       <button class="ikincil" id="kontrolBtn">Ölçü kontrol</button>
+      <button class="ikincil tumKapakBtn" style="display:none">Kapakları aç</button>
     </div>
   </div>
 </div>
@@ -337,9 +348,11 @@ function normalize(sahne, yukari = 'oto') {
 //  - görünmeyen donanım (menteşe, bağlantı, vida, ray, mekanizma) çıkarılır
 //  - aynı malzemeli parçalar tek parçada birleşir (binlerce çizim çağrısı → malzeme sayısı kadar)
 //  - görüntüye katkısı olmayan siyah "sheen" kapatılır; gerçek ışık geçirgenliği (transmission) saydam cama çevrilir
-function modeliHafiflet(sahne) {
+function modeliHafiflet(sahne, hareketliler = []) {
   sahne.updateMatrixWorld(true);
   const gruplar = new Map(), tekil = [], v = new THREE.Vector3(); let once = 0, atlanan = 0;
+  const hDugum = new Map(hareketliler.map(h => [h.node, h])), hGruplar = new Map(hareketliler.map(h => [h.id, new Map()]));
+  const hangiHareketli = o => { let r = null; o.traverseAncestors(a => { if (!r && hDugum.has(a)) r = hDugum.get(a); }); return r; };
   const f32 = (a, n, k) => { const out = new Float32Array(n * k); if (a) for (let i = 0; i < n; i++) { out[i * k] = a.getX(i); if (k > 1) out[i * k + 1] = a.getY(i); if (k > 2) out[i * k + 2] = a.getZ(i); } return new THREE.BufferAttribute(out, k); };
   sahne.traverse(o => {
     if (!o.isMesh) return; once++;
@@ -354,21 +367,161 @@ function modeliHafiflet(sahne) {
     else { const ix = new Uint32Array(n); for (let i = 0; i < n; i++) ix[i] = i; g.setIndex(new THREE.BufferAttribute(ix, 1)); }
     if (!g.attributes.normal) g.computeVertexNormals();
     g.applyMatrix4(o.matrixWorld);
-    const m = o.material; if (!gruplar.has(m.uuid)) gruplar.set(m.uuid, { m, gs: [] }); gruplar.get(m.uuid).gs.push(g);
+    const h = hangiHareketli(o), hedefMap = h ? hGruplar.get(h.id) : gruplar;
+    const m = o.material; if (!hedefMap.has(m.uuid)) hedefMap.set(m.uuid, { m, gs: [] }); hedefMap.get(m.uuid).gs.push(g);
   });
   const yeni = new THREE.Group(); yeni.name = 'kabin';
-  for (const { m, gs } of gruplar.values()) {
+  const islenen = new Set();
+  const birlestir = (harita, hedef) => {
+    for (const { m, gs } of harita.values()) {
+      if (!islenen.has(m)) { islenen.add(m); malzemeHazirla(m); }
+      const b = gs.length === 1 ? gs[0] : mergeGeometries(gs, false);
+      if (!b) { gs.forEach(g => hedef.add(new THREE.Mesh(g, m))); continue; }
+      b.computeBoundingBox(); b.computeBoundingSphere(); hedef.add(new THREE.Mesh(b, m));
+    }
+  };
+  for (const h of hareketliler) {   // her kapak/çekmece kendi grubunda (dönebilsin/kayabilsin)
+    const harita = hGruplar.get(h.id); if (!harita.size) continue;
+    const grp = new THREE.Group(); grp.name = 'hareketli'; grp.userData.hid = h.id; grp.matrixAutoUpdate = false;
+    birlestir(harita, grp); yeni.add(grp);
+  }
+  birlestir(gruplar, yeni);
+  tekil.forEach(k => yeni.add(k));
+  yeni.userData.ozet = { once, sonra: yeni.children.length, atlanan, hareketli: hareketliler.length };
+  return yeni;
+}
+function malzemeHazirla(m) {
+  {
     if (m.sheen > 0 && m.sheenColor && m.sheenColor.getHex() === 0 && !m.sheenColorMap) m.sheen = 0;
     ['map', 'normalMap', 'roughnessMap', 'metalnessMap'].forEach(k => { if (m[k]) { m[k].anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); m[k].needsUpdate = true; } });
     if (m.transmission > 0) { m.userData.asilOpak = 0.25; m.transmission = 0; m.roughness = Math.min(m.roughness ?? 0, 0.1); m.metalness = 0; m.opacity = 0.25; m.transparent = true; }
-    const birlesik = gs.length === 1 ? gs[0] : mergeGeometries(gs, false);
-    if (!birlesik) { gs.forEach(g => yeni.add(new THREE.Mesh(g, m))); continue; }
-    birlesik.computeBoundingBox(); birlesik.computeBoundingSphere();
-    yeni.add(new THREE.Mesh(birlesik, m));
   }
-  tekil.forEach(k => yeni.add(k));
-  yeni.userData.ozet = { once, sonra: yeni.children.length, atlanan };
-  return yeni;
+}
+/* ---------------- Hareketli parçalar: dolap kapakları, çekmeceler, kabin kapısı ---------------- */
+const KAPI_AD = /KAPAĞI|KAPAGI|KAPAK|KANAT/i, KAPI_DIS = /KAPAKLAR|MENTE|ŞABLON|SABLON|AKSESUAR|BESLEME|PASLANMAZ|FIRTINA|ÜSTÜ|USTU|KULP|LED|PANEL/i;
+const CEK_AD = /ÇEKMECE|CEKMECE/i, CEK_DIS = /ÇEKMECELER|CEKMECELER|ÇEKMECE_İÇ|CEKMECE_IC|RAY|MANDAL/i;
+const HAREKET = {};          // id → { tur, durum (0 kapalı…1 açık), hedef, parametreler }
+let hareketListe = [];       // bulunan parçalar (bu kabin)
+const hareketKokleri = new Set();
+const hareketKisaAd = id => id.split('#')[0].replace(/^\d+-\d+[_-]/, '').replace(/MİSAFİR_(KABİN|KAMARA)_\d+_?/i, '').replace(/_v\d+/i, '').replace(/[-_]\d+$/, '').replace(/_+/g, ' ').trim();
+function hareketliBul(sahne) {
+  sahne.updateMatrixWorld(true);
+  const sayac = {}, liste = [], secili = new Set(), menteseler = [];
+  const atasiAd = (o, re) => { let g = false; o.traverseAncestors(a => { if (re.test(a.name || '')) g = true; }); return g; };
+  sahne.traverse(o => {
+    if (o.isMesh) { if (/MENTE/i.test(o.name || '') || atasiAd(o, /MENTE/i)) menteseler.push(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3())); return; }
+    const ad = o.name || ''; sayac[ad] = (sayac[ad] || 0) + 1;
+    let tur = null;
+    if (CEK_AD.test(ad) && !CEK_DIS.test(ad)) tur = 'cekmece';
+    else if (KAPI_AD.test(ad) && !KAPI_DIS.test(ad)) tur = 'kapak';
+    if (!tur) return;
+    let ust = false; o.traverseAncestors(a => { if (secili.has(a)) ust = true; }); if (ust) return;
+    const bb = new THREE.Box3().setFromObject(o); if (bb.isEmpty()) return;
+    const sz = bb.getSize(new THREE.Vector3());
+    if (tur === 'kapak' && (Math.min(sz.x, sz.z) > 0.2 || Math.max(sz.x, sz.z) < 0.2 || sz.y < 0.2)) return;   // kapak gibi ince ve büyük olmalı
+    if (tur === 'cekmece' && (sz.y > 0.6 || Math.max(sz.x, sz.z) < 0.15)) return;
+    secili.add(o); liste.push({ node: o, id: ad + '#' + sayac[ad], tur });
+  });
+  // Açılma yönü: kapağın hangi tarafı boş? (arkası dolap gövdesi/duvar, önü oda)
+  const engel = []; sahne.traverse(o => { if (o.isMesh && o.visible) engel.push(o); });
+  const rc = new THREE.Raycaster();
+  const bosluk = (h, bb, n, w, isaret) => {
+    const kendi = new Set(); h.node.traverse(x => kendi.add(x));
+    let top = 0; const d = new THREE.Vector3(); d[n] = isaret;
+    for (const fy of [0.3, 0.5, 0.7]) for (const fw of [0.3, 0.5, 0.7]) {
+      const p = bb.getCenter(new THREE.Vector3()); p.y = bb.min.y + (bb.max.y - bb.min.y) * fy; p[w] = bb.min[w] + (bb.max[w] - bb.min[w]) * fw;
+      p[n] = isaret > 0 ? bb.max[n] + 0.005 : bb.min[n] - 0.005;
+      rc.set(p, d); rc.far = 1.2; const vur = rc.intersectObjects(engel, false).find(v => !kendi.has(v.object));
+      top += vur ? vur.distance : 1.2;
+    }
+    return top / 9;
+  };
+  const disYon = (h, bb, n, w, oto) => { const a = bosluk(h, bb, n, w, 1), b = bosluk(h, bb, n, w, -1); return Math.abs(a - b) > 0.15 ? (a > b ? 1 : -1) : oto; };
+  for (const h of liste) {
+    const bb = new THREE.Box3().setFromObject(h.node), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+    const pc = new THREE.Box3().setFromObject(h.node.parent || h.node).getCenter(new THREE.Vector3());
+    if (h.tur === 'kapak') {
+      const n = sz.x < sz.z ? 'x' : 'z', w = n === 'x' ? 'z' : 'x';
+      const yakin = menteseler.filter(p => p.y > bb.min.y - 0.05 && p.y < bb.max.y + 0.05 && p[w] > bb.min[w] - 0.12 && p[w] < bb.max[w] + 0.12 && p[n] > bb.min[n] - 0.15 && p[n] < bb.max[n] + 0.15);
+      let taraf = yakin.length ? (yakin.reduce((a, p) => a + p[w], 0) / yakin.length > c[w] ? 1 : -1) : 0;
+      if (!taraf) {   // menteşe yok: kulp/kolun ters tarafı
+        let kol = null; h.node.traverse(x => { if (!kol && x !== h.node && /KULP|KOL|HANDLE|K[İI]L[İI]T|TUTAMA/i.test(x.name || '')) kol = x; });
+        taraf = kol ? (new THREE.Box3().setFromObject(kol).getCenter(new THREE.Vector3())[w] > c[w] ? -1 : 1) : -1;
+      }
+      // Sürgü kapı: menteşe yok, kendisinde/yanında sürgü kılavuzu-rayı var → kapının kaçtığı yuva tarafına kayar
+      let surgu = false; const SURGU_AD = /SÜRGÜ|SURGU|KILAVUZ|ALBATUR|SLIDING|KIZAK/i;
+      if (!yakin.length) { h.node.traverse(x => { if (SURGU_AD.test(x.name || '')) surgu = true; }); (h.node.parent ? h.node.parent.children : []).forEach(x => { if (SURGU_AD.test(x.name || '')) surgu = true; }); }
+      let surguYon = taraf;
+      const yuvalar = (h.node.parent ? h.node.parent.children : []).filter(x => x !== h.node && /YUVA/i.test(x.name || '') && !/PARÇA|PARCA/i.test(x.name || ''));
+      if (yuvalar.length) { const yc = yuvalar.reduce((a, x) => a + new THREE.Box3().setFromObject(x).getCenter(new THREE.Vector3())[w], 0) / yuvalar.length; surguYon = yc > c[w] ? 1 : -1; }
+      Object.assign(h, { surgu, surguYon, genislik: sz[w] });
+      Object.assign(h, { n, w, mn: bb.min.toArray(), mx: bb.max.toArray(), c: c.toArray(), otoTaraf: taraf, otoDis: disYon(h, bb, n, w, Math.sign(c[n] - pc[n]) || 1), aci: /KANAT/i.test(h.id) ? 90 : 100, menteseBulundu: yakin.length > 0 });
+    } else {
+      let on = null; h.node.traverse(x => { if (!on && x !== h.node && /KILAPA|KLAPA|ÖN_|FRONT/i.test(x.name || '')) on = x; });
+      let eksen, dis;
+      if (on) { const ob = new THREE.Box3().setFromObject(on), os = ob.getSize(new THREE.Vector3()), oc = ob.getCenter(new THREE.Vector3()); eksen = os.x < os.z ? 'x' : 'z'; dis = Math.sign(oc[eksen] - c[eksen]) || 1; }
+      else { eksen = sz.x > sz.z ? 'x' : 'z'; dis = disYon(h, bb, eksen, eksen === 'x' ? 'z' : 'x', Math.sign(c[eksen] - pc[eksen]) || 1); }
+      Object.assign(h, { eksen, otoDis: dis, mesafe: sz[eksen] * 0.7 });
+    }
+  }
+  return liste;
+}
+// Kayıtlı düzeltmelerle (menteşe tarafı / yön / devre dışı) hareket parametrelerini hesapla
+function hareketParam(h) {
+  const ayar = (kabinBul(kabin.id)?.hareketli || {})[h.id] || {}, eski = HAREKET[h.id] || {};
+  const P = { tur: h.tur, durum: eski.durum || 0, hedef: eski.hedef || 0, iptal: !!ayar.iptal };
+  const surgu = h.tur === 'kapak' && (ayar.tip ? ayar.tip === 'surgu' : h.surgu);
+  if (surgu) {   // sürgü kapı: kendi düzleminde yana kayar
+    const v = new THREE.Vector3(); v[h.w] = h.surguYon * (ayar.tersYon ? -1 : 1) * h.genislik * 0.85;
+    Object.assign(P, { tur: 'surgu', vektor: v });
+  } else if (h.tur === 'kapak') {
+    const taraf = h.otoTaraf * (ayar.tersTaraf ? -1 : 1), dis = h.otoDis * (ayar.tersYon ? -1 : 1);
+    const mn = new THREE.Vector3().fromArray(h.mn), mx = new THREE.Vector3().fromArray(h.mx), c = new THREE.Vector3().fromArray(h.c);
+    const pivot = c.clone(); pivot[h.w] = taraf > 0 ? mx[h.w] : mn[h.w];
+    const ex = c.x - pivot.x, ez = c.z - pivot.z, t = 0.2;
+    const yeniX = ex * Math.cos(t) + ez * Math.sin(t), yeniZ = -ex * Math.sin(t) + ez * Math.cos(t);
+    const ilerleme = (h.n === 'x' ? yeniX - ex : yeniZ - ez) * dis;   // serbest kenar dışarı gitsin
+    Object.assign(P, { pivot, isaret: ilerleme > 0 ? 1 : -1, aci: THREE.MathUtils.degToRad(h.aci) });
+  } else {
+    const v = new THREE.Vector3(); v[h.eksen] = h.otoDis * (ayar.tersYon ? -1 : 1) * h.mesafe; P.vektor = v;
+  }
+  HAREKET[h.id] = P; return P;
+}
+function hareketUygula() {
+  const M = new THREE.Matrix4(), R = new THREE.Matrix4(), T = new THREE.Matrix4();
+  for (const k0 of hareketKokleri) k0.traverse(o => {
+    const P = o.userData && o.userData.hid && HAREKET[o.userData.hid]; if (!P) return;
+    if (P.tur === 'kapak') { T.makeTranslation(P.pivot.x, P.pivot.y, P.pivot.z); R.makeRotationY(P.isaret * P.aci * P.durum); M.copy(T).multiply(R).multiply(T.makeTranslation(-P.pivot.x, -P.pivot.y, -P.pivot.z)); }
+    else M.makeTranslation(P.vektor.x * P.durum, P.vektor.y * P.durum, P.vektor.z * P.durum);
+    o.matrix.copy(M); o.matrixWorldNeedsUpdate = true;
+  });
+}
+let hareketSon = 0;
+function hareketAdim() {   // her karede çağrılır: açılıp kapanma animasyonu
+  const t = performance.now(), dt = Math.min(0.1, hareketSon ? (t - hareketSon) / 1000 : 0); hareketSon = t;
+  let degisti = false;
+  for (const id in HAREKET) {
+    const P = HAREKET[id], fark = P.hedef - P.durum;
+    if (Math.abs(fark) > 0.001) { P.durum += fark * Math.min(1, dt * 4.5); if (Math.abs(P.hedef - P.durum) < 0.003) P.durum = P.hedef; degisti = true; }
+  }
+  if (degisti) hareketUygula();
+}
+function hareketAcKapa(id) { const P = HAREKET[id]; if (!P || P.iptal) return; P.hedef = P.hedef > 0.5 ? 0 : 1; }
+function tumHareket(ac) { for (const id in HAREKET) if (!HAREKET[id].iptal) HAREKET[id].hedef = ac ? 1 : 0; hareketDugmeYazi(); }
+function hareketDugmeYazi() {
+  const acik = Object.values(HAREKET).some(P => !P.iptal && P.hedef > 0.5);
+  document.querySelectorAll('.tumKapakBtn').forEach(b => b.textContent = acik ? 'Kapakları kapat' : 'Kapakları aç');
+}
+// Ekrana dokunulan noktadan ışın: önündeki ilk kapak/çekmeceyi aç-kapat
+const _ray = new THREE.Raycaster();
+function hareketIsin(k0) {
+  const hedefler = []; k0.traverse(o => { if (o.userData && o.userData.hid && HAREKET[o.userData.hid] && !HAREKET[o.userData.hid].iptal) hedefler.push(o); });
+  if (!hedefler.length) return false;
+  k0.updateMatrixWorld(true);
+  const vur = _ray.intersectObjects(hedefler, true)[0]; if (!vur) return false;
+  let a = vur.object; while (a && !(a.userData && a.userData.hid)) a = a.parent;
+  if (a) { hareketAcKapa(a.userData.hid); hareketDugmeYazi(); return true; }
+  return false;
 }
 const glbYukle = url => new Promise((ok, hata) => loader.load(url, g => ok(g.scene), undefined, hata));
 
@@ -453,7 +606,11 @@ async function arModelYukle(url) {
       const merkez = new THREE.Box3().setFromObject(qrNode).getCenter(new THREE.Vector3());
       eskiT = new THREE.Matrix4().compose(merkez, q, new THREE.Vector3(1, 1, 1)); qrNode.visible = false;
     }
-    model = modeliHafiflet(model);
+    hareketListe = hareketliBul(model);
+    model = modeliHafiflet(model, hareketListe);
+    for (const k in HAREKET) delete HAREKET[k];
+    hareketListe.forEach(hareketParam); hareketKokleri.clear(); hareketKokleri.add(model); hareketUygula();
+    hareketPanelKur();
     if (kabin.dosemeMm == null) kabin.dosemeMm = bb.min.y * 1000;
     const kb0 = kabinBul(kabin.id); if (kb0 && kb0.dosemeMm == null) kb0.dosemeMm = kabin.dosemeMm;
     QRLAR = kabinQrlari();
@@ -714,6 +871,7 @@ function kameraKaresiOku(gl, camTex) {
   gl.disableVertexAttribArray(loc); renderer.resetState();
 }
 function xrKare(time, frame) {
+  hareketAdim();
   kare++;
   if (frame && (!kilitli || duzeltModu || kare % 45 === 0)) {
     const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
@@ -759,6 +917,7 @@ async function xrBaslat() {
   xrSession = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['camera-access', 'local'], optionalFeatures: ['dom-overlay'], domOverlay: { root: overlay } });
   xrModu = true; overlay.style.display = 'block'; overlay.style.background = 'transparent'; $('video').style.display = 'none';
   try { renderer.xr.setFramebufferScaleFactor(1); } catch (e) {}   // Android: çözünürlüğü AR sistemi belirler
+  xrSession.addEventListener('select', xrSecim);
   await renderer.xr.setSession(xrSession);
   glBinding = new XRWebGLBinding(xrSession, renderer.getContext()); glHazirla(renderer.getContext());
   sifirla(); renderer.setAnimationLoop(xrKare);
@@ -791,11 +950,13 @@ async function xrGoruntuBaslat() {
   xrModu = true; overlay.style.display = 'block'; overlay.style.background = 'transparent'; $('video').style.display = 'none';
   xrCizimBoyutu();
   try { const yerel = (window.XRWebGLLayer && XRWebGLLayer.getNativeFramebufferScaleFactor) ? XRWebGLLayer.getNativeFramebufferScaleFactor(xrSession) : 1; renderer.xr.setFramebufferScaleFactor(Math.max(1, Math.min(2, yerel || 1))); } catch (e) {}
+  xrSession.addEventListener('select', xrSecim);
   await renderer.xr.setSession(xrSession);
   sifirla(); mesaj('Duvardaki QR\'ı ekrana alın.'); renderer.setAnimationLoop(xrGoruntuKare);
   xrSession.addEventListener('end', () => { renderer.setAnimationLoop(null); xrModu = false; xrSession = null; girisGoster(); });
 }
 function xrGoruntuKare(time, frame) {
+  hareketAdim();
   kare++;
   if (frame && frame.getImageTrackingResults && (!kilitli || duzeltModu || kare % 6 === 0)) {
     const ref = renderer.xr.getReferenceSpace(), bak = frame.getViewerPose(ref);
@@ -847,6 +1008,7 @@ function boyutla() {
 addEventListener('resize', () => { if (kamCalisiyor) boyutla(); });
 function kameraDongu() {
   if (!kamCalisiyor) return;
+  hareketAdim();
   const v = $('video'), o = Math.min(1, 1100 / Math.max(v.videoWidth, v.videoHeight)), w = Math.round(v.videoWidth * o), h = Math.round(v.videoHeight * o);
   if (w && h) {
     if (kamCanvas.width !== w) { kamCanvas.width = w; kamCanvas.height = h; }
@@ -1093,7 +1255,7 @@ async function slamBaslat() {
 }
 let slamPiks = null, slamRgba = null;
 function slamKareIsle(args) {
-  slamKare++;
+  slamKare++; hareketAdim();
   if (!slam) return;
   const hazir = slamDurum === 'NORMAL';
   if (!slamYerlesti && !kilitli && slamKare % 60 === 0) mesaj('Duvardaki QR\'ı ekranın ortasına alın (40–80 cm).');
@@ -1202,7 +1364,7 @@ $('menuAc').onclick = () => { $('ar').classList.remove('tamEkran'); };
 /* ---- Giriş ekranı önizlemesi: dönen 3B kabin + tekne planı (AR açılınca durur) ---- */
 let onz = null, sonBB = null;
 function onizlemeKapat() {   // AR'a geçerken önizlemenin grafik belleğini tamamen boşalt
-  if (!onz) return; const o = onz; onz = null;
+  if (!onz) return; const o = onz; onz = null; if (o.kopya) hareketKokleri.delete(o.kopya);
   try { o.ctl.dispose(); o.r.dispose(); o.r.forceContextLoss(); o.r.domElement.remove(); } catch (e) {}
 }
 function onizlemeKur(bb) {
@@ -1220,17 +1382,25 @@ function onizlemeKur(bb) {
     onz = { r, sc, cam, ctl, kopya: null, aktif: true, son: 0 };
     const boyut = () => { const w = kap.clientWidth, h = kap.clientHeight; if (w && h) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); } };
     new ResizeObserver(boyut).observe(kap); boyut();
+    let bas = null;   // dokunma (sürükleme değil) → kapağı aç/kapat
+    r.domElement.addEventListener('pointerdown', e => { bas = { x: e.clientX, y: e.clientY }; });
+    r.domElement.addEventListener('pointerup', e => {
+      if (!bas || Math.hypot(e.clientX - bas.x, e.clientY - bas.y) > 8) return; bas = null;
+      const rc = r.domElement.getBoundingClientRect();
+      _ray.setFromCamera(new THREE.Vector2(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1), cam);
+      if (onz.kopya) hareketIsin(onz.kopya);
+    });
     const benim = r;
     const dongu = (t) => {
       if (!onz || onz.r !== benim) return;   // önizleme kapatıldı: döngü biter
       requestAnimationFrame(dongu);
       if (!onz.aktif || document.hidden || $('giris').style.display === 'none' || t - onz.son < 30) return;   // ~30 fps, AR'da durur
-      onz.son = t; ctl.update(); r.render(sc, cam);
+      onz.son = t; hareketAdim(); ctl.update(); r.render(sc, cam);
     };
     requestAnimationFrame(dongu);
   }
-  if (onz.kopya) onz.sc.remove(onz.kopya);
-  onz.kopya = model.clone(); onz.kopya.traverse(o => { if (o.isMesh) o.visible = true; }); onz.sc.add(onz.kopya);
+  if (onz.kopya) { onz.sc.remove(onz.kopya); hareketKokleri.delete(onz.kopya); }
+  onz.kopya = model.clone(); hareketKokleri.add(onz.kopya); hareketUygula(); onz.kopya.traverse(o => { if (o.isMesh) o.visible = true; }); onz.sc.add(onz.kopya);
   const b = new THREE.Box3().setFromObject(onz.kopya), c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()), R = Math.max(sz.x, sz.z) * 0.95 + sz.y * 0.3;
   onz.ctl.target.copy(c); onz.cam.position.set(c.x + R * 0.9, c.y + R * 1.05, c.z + R * 0.9); onz.ctl.update();
   $('onizlemeYazi').style.display = 'none';
@@ -1261,6 +1431,55 @@ function onizlemePlanCiz(bb) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   cv2.style.display = 'block';
 }
+/* ---- Kapak/çekmece listesi (bilgisayarda düzeltme için) ve düğmeler ---- */
+function hareketPanelKur() {
+  const var_ = hareketListe.length > 0;
+  $('hareketDugmeler').style.display = var_ ? 'flex' : 'none';
+  document.querySelectorAll('#alt .tumKapakBtn').forEach(b => b.style.display = var_ ? '' : 'none');
+  const P = $('hareketPanel'); P.innerHTML = ''; P.style.display = var_ ? 'flex' : 'none';
+  if (!var_) return;
+  const bas = document.createElement('div'); bas.className = 'not';
+  bas.innerHTML = '<b>Kapaklar ve çekmeceler</b> — otomatik bulundu. Yanlış açılan olursa menteşe tarafını ya da yönünü çevirin; sonra <b>Plan ve QR Düzenle → KAYDET</b>.';
+  P.appendChild(bas);
+  const kb = kabinBul(kabin.id);
+  hareketListe.forEach(h => {
+    const ayar = (kb && kb.hareketli && kb.hareketli[h.id]) || {};
+    const d = document.createElement('div'); d.className = 'hSatir' + (ayar.iptal ? ' iptal' : '');
+    d.innerHTML = `<div class="ad" title="${h.id}">${hareketKisaAd(h.id)}<small>${HAREKET[h.id] && HAREKET[h.id].tur === 'surgu' ? 'sürgü kapı' : h.tur === 'kapak' ? 'kapak' + (h.menteseBulundu ? '' : ' · menteşe bulunamadı') : 'çekmece'}</small></div>
+      <div class="dg"><button class="kucuk" data-i="ac">Aç/Kapat</button>${h.tur === 'kapak' ? '<button class="kucuk ikincil" data-i="tip">' + (HAREKET[h.id] && HAREKET[h.id].tur === 'surgu' ? 'Menteşeli yap' : 'Sürgü yap') + '</button>' : ''}${h.tur === 'kapak' && !(HAREKET[h.id] && HAREKET[h.id].tur === 'surgu') ? '<button class="kucuk ikincil" data-i="tersTaraf">Menteşe ⇄</button>' : ''}<button class="kucuk ikincil" data-i="tersYon">Yön ⇅</button><button class="kucuk ikincil" data-i="iptal">${ayar.iptal ? 'Etkinleştir' : 'Devre dışı'}</button></div>`;
+    d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+      const i = b.dataset.i;
+      if (i === 'ac') { hareketAcKapa(h.id); hareketDugmeYazi(); return; }
+      if (!kb) return; kb.hareketli ||= {}; const a = (kb.hareketli[h.id] ||= {});
+      if (i === 'tip') { a.tip = HAREKET[h.id] && HAREKET[h.id].tur === 'surgu' ? 'mentese' : 'surgu'; if ((a.tip === 'surgu') === !!h.surgu) delete a.tip; }
+      else a[i] = !a[i];
+      if (!a.iptal && !a.tersTaraf && !a.tersYon && !a.tip) delete kb.hareketli[h.id];
+      const P2 = hareketParam(h); if (i !== 'iptal' && !P2.iptal) { P2.durum = 0; P2.hedef = 1; }   // değişikliği hemen göster
+      if (P2.iptal) { P2.hedef = 0; P2.durum = 0; }
+      hareketUygula(); hareketPanelKur();
+    });
+    P.appendChild(d);
+  });
+  hareketDugmeYazi();
+}
+document.querySelectorAll('.tumKapakBtn').forEach(b => b.onclick = () => tumHareket(!Object.values(HAREKET).some(P => !P.iptal && P.hedef > 0.5)));
+// AR'da dokunma: tam AR (WebXR "select") ve kamera/kendi motor modu (ekrana tıklama)
+function xrSecim(e) {
+  try {
+    const p = e.frame.getPose(e.inputSource.targetRaySpace, renderer.xr.getReferenceSpace()); if (!p) return;
+    const m = new THREE.Matrix4().fromArray(p.transform.matrix);
+    _ray.set(new THREE.Vector3().setFromMatrixPosition(m), new THREE.Vector3(0, 0, -1).transformDirection(m));
+    if (kok.visible) hareketIsin(model);
+  } catch (er) {}
+}
+['ust', 'alt', 'menuAc'].forEach(id => $(id).addEventListener('beforexrselect', e => e.preventDefault()));   // düğmelere basmak kapağı açmasın
+$('ar').addEventListener('click', e => {
+  if (xrSession || !kok.visible || e.target.tagName !== 'CANVAS') return;
+  const r = e.target.getBoundingClientRect(), ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  const cam = slam ? slam.xc : camera; cam.updateMatrixWorld(true);
+  _ray.setFromCamera(ndc, cam); hareketIsin(model);
+});
+
 // AR'dan çıkış: giriş ekranını oturumun "kapandı" bildirimini beklemeden geri getir
 function girisGoster() {
   const ar = $('ar'), gi = $('giris');
