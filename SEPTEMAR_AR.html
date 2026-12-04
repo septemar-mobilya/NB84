@@ -103,15 +103,22 @@
   .etiket .marka .m1 { font-size:9.5mm; font-weight:800; letter-spacing:1.6mm; color:#1f2a44; }
   .etiket .marka .m2 { font-size:4.6mm; font-weight:400; letter-spacing:2.1mm; color:#35436a; margin-top:1.6mm; }
   .etiket .ust svg.ar { height:20mm; width:auto; }
-  .etiket .cagri { font-size:4.2mm; color:#35436a; margin:0 0 3mm; letter-spacing:0.2mm; }
+  .etiket .cagri { font-size:4.2mm; color:#35436a; margin:0 0 2.5mm; letter-spacing:0.2mm; }
+  .etiket .ing { color:#d42020; font-size:3.5mm; font-weight:400; letter-spacing:0.15mm; margin-top:0.8mm; }
+  .etiket .kimlik .ing { font-size:3.8mm; font-weight:700; letter-spacing:0.3mm; }
+  .etiket .qrsira { display:flex; align-items:flex-start; margin:0 -4mm; }
+  .etiket .qrsira .cizgi { flex:1; position:relative; border-top:0.5mm solid #d42020; }
+  .etiket .qrsira .cizgi .yz { position:absolute; left:0; right:1.5mm; bottom:0.8mm; font-size:3mm; line-height:1.2; color:#1f2a44; text-align:left; white-space:nowrap; }
+  .etiket .qrsira .cizgi.sag .yz { left:1.5mm; right:0; text-align:right; }
   .etiket .cagri b { color:#1f2a44; }
   .etiket .qrcerceve { display:inline-block; border:0.8mm solid #35436a; border-radius:6mm; padding:2mm 5mm 5mm; background:#fff; }
-  .etiket .qrcerceve .yukari { font-size:4mm; font-weight:700; color:#35436a; letter-spacing:0.6mm; margin-bottom:2mm; }
+  .etiket .qrcerceve .yukari { font-size:4mm; line-height:4mm; height:4mm; font-weight:700; color:#35436a; letter-spacing:0.6mm; margin-bottom:2mm; white-space:nowrap; }
+  .etiket .qrcerceve .yukari em { font-style:normal; color:#d42020; }
   .etiket .qrkutu { display:inline-block; background:#fff; }
   .etiket .qrkutu svg { display:block; }
-  .etiket .kimlik { margin:3mm 0 0; font-size:5mm; font-weight:700; letter-spacing:0.4mm; }
+  .etiket .kimlik { margin:2.5mm 0 0; font-size:5mm; font-weight:700; letter-spacing:0.4mm; }
   .etiket .kimlik span { font-weight:400; color:#5b6787; }
-  .etiket .tekneplan { display:block; margin:4mm auto 0; max-width:186mm; max-height:64mm; border:0.3mm solid #c3c9d6; border-radius:2mm; }
+  .etiket .tekneplan { display:block; margin:4mm auto 0; max-width:186mm; max-height:54mm; border:0.3mm solid #c3c9d6; border-radius:2mm; }
   .etiket .planyazi { font-size:3.2mm; color:#5b6787; margin-top:1.5mm; }
   .etiket .planyazi i { display:inline-block; width:3mm; height:3mm; border-radius:0.6mm; vertical-align:-0.4mm; margin:0 1mm 0 3mm; }
   .etiket .montaj { margin-top:4mm; border-top:0.4mm dashed #9aa3b8; padding-top:2.5mm; display:flex; gap:5mm; align-items:flex-start; text-align:left; font-size:3.2mm; color:#5b6787; }
@@ -2255,6 +2262,13 @@ const LOGO_RENKLI = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAggAAAIFCAYAA
 const AR_IKON = `<svg class="ar" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="10" y="6" width="52" height="88" rx="13" fill="#fff" stroke="#111" stroke-width="6.5"/><text x="30.5" y="59" text-anchor="middle" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="19" fill="#111">AR</text><path d="M70 30 89 41v22L70 74 51 63V41Z" fill="#fff" stroke="#111" stroke-width="6.5" stroke-linejoin="round"/><path d="M51 41 70 52 89 41M70 52v22" fill="none" stroke="#111" stroke-width="6.5" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 // Giriş ekranı başlığı: etiketteki ile aynı (Septemar logosu solda, AR logosu sağda)
 $('markaBaslik').innerHTML = `<div class="sol"><img src="${LOGO_RENKLI}" alt="Septemar"><div><div class="m1">SEPTEMAR</div><div class="m2">INTERIORS</div></div></div>${AR_IKON}`;
+// Kabin adının İngilizcesi (etiket için): bilinen kelimeler çevrilir, numara ve tekne kodu aynen kalır
+function kabinAdiIng(ad) {
+  const S = { 'MISAFIR': 'GUEST', 'MİSAFİR': 'GUEST', 'KABIN': 'CABIN', 'KABİN': 'CABIN', 'KAMARA': 'CABIN', 'KIÇ': 'AFT', 'KIC': 'AFT', 'BAŞ': 'FORWARD', 'BAS': 'FORWARD',
+    'ARMATÖR': 'OWNER', 'ARMATOR': 'OWNER', 'MÜRETTEBAT': 'CREW', 'MURETTEBAT': 'CREW', 'PERSONEL': 'CREW', 'KAPTAN': 'CAPTAIN', 'SALON': 'SALOON', 'MUTFAK': 'GALLEY',
+    'BANYO': 'BATHROOM', 'ÇİFT': 'DOUBLE', 'TEK': 'SINGLE', 'İKİZ': 'TWIN', 'IKIZ': 'TWIN', 'SANCAK': 'STARBOARD', 'İSKELE': 'PORT', 'ISKELE': 'PORT', 'ANA': 'MASTER', 'YEMEK': 'DINING', 'ODASI': 'ROOM', 'ODA': 'ROOM' };
+  return ad.split(/\s+/).map(w => S[w.toLocaleUpperCase('tr')] || w).join(' ');
+}
 function etiketYazdir(liste) {
   const adres0 = qrAdres('X');
   if (!adres0) { alert('Önce "Yayın adresi"ni yazın (QR\'ın açacağı https:// adresi).'); $('edAdres').focus(); return; }
@@ -2266,10 +2280,14 @@ function etiketYazdir(liste) {
         <div class="sol"><img class="logo" src="${LOGO_RENKLI}" alt="Septemar"><div class="marka"><div class="m1">SEPTEMAR</div><div class="m2">INTERIORS</div></div></div>
         ${AR_IKON}
       </div>
-      <div class="cagri">Kabini <b>artırılmış gerçeklikte</b> görmek için telefonunuzun kamerasıyla okutun</div>
-      <div class="qrcerceve"><div class="yukari">▲ YUKARI</div><div class="qrkutu">${qrSvg(adres, q.boy)}</div></div>
-      <div class="kimlik">${kb ? kb.ad : ''} <span>· ${q.kod}</span></div>
-      ${planVar() && VERI.plan.k ? `<img class="tekneplan" src="${planGorsel(q)}"><div class="planyazi"><i style="background:#2f80ed"></i>${kb ? kb.ad : 'Kabin'}<i style="background:#eb2f2f;border-radius:50%"></i>Bu QR'ın yeri</div>` : ''}
+      <div class="cagri">Kabini <b>artırılmış gerçeklikte</b> görmek için telefonunuzun kamerasıyla okutun<div class="ing">Scan with your phone camera to see the cabin in augmented reality</div></div>
+      <div class="qrsira">
+        <div class="cizgi" style="margin-top:${(8.8 + q.boy / 2).toFixed(1)}mm"><div class="yz"><b>${Math.round(q.h)}</b> mm</div></div>
+        <div class="qrcerceve"><div class="yukari">▲ YUKARI <em>/ UP</em></div><div class="qrkutu">${qrSvg(adres, q.boy)}</div></div>
+        <div class="cizgi sag" style="margin-top:${(8.8 + q.boy / 2).toFixed(1)}mm"><div class="yz"><b>${Math.round(q.h)}</b> mm</div></div>
+      </div>
+      <div class="kimlik">${kb ? kb.ad : ''} <span>· ${q.kod}</span>${kb ? `<div class="ing">${kabinAdiIng(kb.ad)}</div>` : ''}</div>
+      ${planVar() && VERI.plan.k ? `<img class="tekneplan" src="${planGorsel(q)}"><div class="planyazi"><i style="background:#2f80ed"></i>${kb ? kb.ad : 'Kabin'}<i style="background:#eb2f2f;border-radius:50%"></i>Bu QR'ın yeri <span style="color:#d42020">/ This QR's location</span></div>` : ''}
     </div>`;
   }).join('');
   setTimeout(() => print(), 100);
