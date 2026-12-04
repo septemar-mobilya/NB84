@@ -33,7 +33,7 @@
   #onizleme3d { position:relative; height:260px; border-radius:12px; overflow:hidden; background:radial-gradient(ellipse at 50% 40%, #2a4466 0%, #0b1626 75%); touch-action:none; }
   #onizleme3d canvas { display:block; width:100% !important; height:100% !important; }
   #onizlemeYazi { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:14px; opacity:.75; pointer-events:none; }
-  .dokunUyari { border:1.5px solid rgba(255,255,255,.55); border-radius:8px; padding:8px 6px; text-align:center; font-weight:700; letter-spacing:0; white-space:nowrap; font-size:clamp(7px, 2.3vw, 13px); overflow:hidden; text-overflow:ellipsis; }
+  .dokunUyari { border:1.5px solid rgba(255,255,255,.55); border-radius:8px; padding:8px 4px; text-align:center; font-weight:700; letter-spacing:-0.2px; white-space:nowrap; font-size:clamp(7px, 2.3vw, 13px); overflow:hidden; }
   #hareketPanel { display:none; flex-direction:column; gap:6px; }
   #hareketPanel .hSatir { display:grid; grid-template-columns:1fr auto; gap:6px; align-items:center; background:#0b1626; border-radius:8px; padding:7px 9px; font-size:12px; }
   #hareketPanel .hSatir .ad { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -145,12 +145,11 @@
   <div id="markaBaslik"></div>
 
   <div class="kart">
-    <h2>Kabin</h2>
     <div id="qrBilgi" class="durum" style="display:none"></div>
     <div id="kabinAd" style="display:none;font-size:17px;font-weight:700;letter-spacing:.3px"></div>
     <select id="kabinSec"></select>
     <div id="onizleme3d"><div id="onizlemeYazi">Model yükleniyor…</div></div>
-    <div id="hareketDugmeler" style="display:none"><div class="dokunUyari">DOLAP KAPAKLARI VE ÇEKMECELERE DOKUNARAK AÇABİLİRSİNİZ</div></div>
+    <div id="hareketDugmeler" style="display:none"><div class="dokunUyari">KAPILARA, KAPAKLARA VE ÇEKMECELERE DOKUNARAK AÇABİLİRSİNİZ</div></div>
     <div id="hareketPanel"></div>
     <canvas id="onizlemePlan"></canvas>
     <div id="modelDurum" class="durum">Model bekleniyor…</div>
@@ -159,7 +158,6 @@
   </div>
 
   <div class="kart">
-    <h2>AR</h2>
     <div id="cihazDurum" class="durum">Cihaz kontrol ediliyor…</div>
     <button id="iosAr" style="display:none" disabled>AR'da Aç — kabinde gez (iPhone)</button>
     <div id="iosDurum" class="not" style="display:none"></div>
@@ -1538,10 +1536,16 @@ function onizlemePlanCiz(bb) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   cv2.style.display = 'block';
 }
+function uyariSigdir() {   // "KAPILARA, KAPAKLARA…" yazısı tek satırda kutuya tam sığsın (iPhone/Android yazı tipi farkı)
+  const e = document.querySelector('.dokunUyari'); if (!e || !e.offsetWidth) return;
+  let f = 14; e.style.fontSize = f + 'px';
+  while (e.scrollWidth > e.clientWidth && f > 6) { f -= 0.25; e.style.fontSize = f + 'px'; }
+}
+addEventListener('resize', uyariSigdir); document.fonts && document.fonts.ready.then(uyariSigdir);
 /* ---- Kapak/çekmece listesi (bilgisayarda düzeltme için) ve düğmeler ---- */
 function hareketPanelKur() {
   const var_ = hareketListe.length > 0;
-  $('hareketDugmeler').style.display = var_ ? 'block' : 'none';
+  $('hareketDugmeler').style.display = var_ ? 'block' : 'none'; uyariSigdir();
   document.querySelectorAll('#alt .tumKapakBtn').forEach(b => b.style.display = var_ ? '' : 'none');
   const P = $('hareketPanel'); P.innerHTML = ''; P.style.display = var_ ? 'flex' : 'none';
   if (!var_) return;
