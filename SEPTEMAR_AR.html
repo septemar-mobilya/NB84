@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="tr"><head>
+<html lang="tr">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
-<script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&amp;redirect=true"></script>
+<script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
 <title>Septemar AR – Kabin Yerleştirme</title>
 <style>
   :root { --lac:#0d1b2e; --lac2:#13263f; --mavi:#2f80ed; --yesil:#27ae60; --sari:#f2c94c; --kirmizi:#eb5757; --yazi:#e8eef7; }
@@ -165,10 +166,10 @@
 
   <div class="kart">
     <div id="cihazDurum" class="durum">Cihaz kontrol ediliyor…</div>
-    <button id="iosAr" style="display:none" disabled="">AR'da Aç — kabinde gez (iPhone)</button>
+    <button id="iosAr" style="display:none" disabled>AR'da Aç — kabinde gez (iPhone)</button>
     <div id="iosDurum" class="not" style="display:none"></div>
-    <button id="arBaslat" disabled="">AR'ı Başlat</button>
-    <div class="sira"><button class="ikincil kucuk" id="iosTest" style="display:none" disabled="">Test: QR'a kutu koy</button>
+    <button id="arBaslat" disabled>AR'ı Başlat</button>
+    <div class="sira"><button class="ikincil kucuk" id="iosTest" style="display:none" disabled>Test: QR'a kutu koy</button>
     <button class="ikincil kucuk" id="iosYon" style="display:none">Kabin yanlış yönde geldiyse: yönü değiştir</button></div>
     <div class="not">Duvardaki QR'ı ekranın ortasına alın, <b>40–80 cm</b> uzaktan ve olabildiğince karşıdan tutun.
       Uygulama QR'ı birkaç kez ölçüp kabini yerine sabitler; sonra kabinin içinde gezebilirsiniz.</div>
@@ -183,7 +184,7 @@
 
 <!-- ================= AR ================= -->
 <div id="ar">
-  <video id="video" playsinline="" muted=""></video>
+  <video id="video" playsinline muted></video>
   <div id="nisan"></div>
   <button id="menuAc" title="Menüleri göster">☰</button>
   <div id="ust">
@@ -237,7 +238,7 @@
     <div class="kart">
       <h2>1 · Plan</h2>
       <input type="file" id="pdfSec" accept=".dxf,.pdf,image/*" style="display:none">
-      <div class="sira"><button class="kucuk" id="pdfBtn">Plan yükle (DXF / PDF)</button><button class="kucuk ikincil" id="kirpBtn">Planı kırp</button><button class="kucuk ikincil" id="kirpGeriBtn" disabled="">Kırpmayı geri al</button></div>
+      <div class="sira"><button class="kucuk" id="pdfBtn">Plan yükle (DXF / PDF)</button><button class="kucuk ikincil" id="kirpBtn">Planı kırp</button><button class="kucuk ikincil" id="kirpGeriBtn" disabled>Kırpmayı geri al</button></div>
       <div class="not"><b>DXF önerilir:</b> ölçek 1/1 gelir, tıklamalar köşe ve duvar çizgilerine yapışır. AutoCAD'de <b>Farklı Kaydet → DXF</b> (AutoCAD yoksa ücretsiz DWG TrueView ile DWG→DXF).</div>
       <div id="planDurum" class="durum">Plan yok</div>
     </div>
@@ -257,7 +258,7 @@
         <button class="kucuk ikincil" id="kabinDuzenle">Ad / model</button>
         <button class="kucuk tehlike" id="kabinSil">Sil</button>
       </div>
-      <input type="file" id="edGlbSec" accept=".glb,.gltf" multiple="" style="display:none">
+      <input type="file" id="edGlbSec" accept=".glb,.gltf" multiple style="display:none">
       <div class="sira"><button class="kucuk ikincil" id="edGlbBtn">GLB dosyalarını seç (bilgisayardan)</button></div>
       <div id="edModelDurum" class="durum">—</div>
       <div class="not"><b>Referans:</b> modelin üstten görünüşü planın üzerine çizilir. "2 nokta ile eşle"ye basın; önce modelde bir köşeye, sonra plandaki aynı köşeye tıklayın; aynısını ikinci (uzak) bir köşe için yapın.</div>
@@ -277,7 +278,7 @@
       <div class="sira">
         <label class="satir">Yukarı ekseni <select id="edYukari" style="width:auto;padding:5px"><option value="oto">Otomatik</option><option>+Y</option><option>+Z</option><option>-Z</option><option>-Y</option><option>+X</option><option>-X</option></select></label>
         <button class="kucuk ikincil" id="aynaBtn">Ayna</button>
-        <label class="satir"><input type="checkbox" id="edDigerleri" checked=""> diğer kabinler</label>
+        <label class="satir"><input type="checkbox" id="edDigerleri" checked> diğer kabinler</label>
       </div>
       <div class="not">Plan çizimleri gibi model de bu yükseklikten kesilip üstten gösterilir; tavan ve üst dolaplar gizlenir. Köşeler net görünmüyorsa kesit yüksekliğini değiştirin (ör. 300 = sadece bazalar, 1100 = duvar panelleri ve mobilyalar). Döşeme kotu: modelde zeminin yüksekliği. Üstten görünüşte cephe/pencere görüyorsanız <b>Yukarı ekseni</b>ni değiştirin.</div>
     </div>
@@ -287,7 +288,7 @@
       <div class="not">"QR ekle" → duvar yüzeyinde QR'ın merkezine tıklayın → sonra kabinin <b>içine doğru</b> (QR'ın baktığı yöne) bir yere tıklayın.</div>
       <div class="ikili">
         <div><div class="not">Yerden yükseklik (mm)</div><input type="number" id="edVarH" value="1200" step="10"></div>
-        <div style="display:flex;align-items:flex-end"><label class="satir"><input type="checkbox" id="edYasla" checked=""> yönü 90°'ye yasla</label></div>
+        <div style="display:flex;align-items:flex-end"><label class="satir"><input type="checkbox" id="edYasla" checked> yönü 90°'ye yasla</label></div>
       </div>
       <div class="sira"><button class="kucuk" id="qrEkleBtn">QR ekle</button><button class="kucuk ikincil" id="qrTasiBtn">QR taşı</button></div>
       <div id="qrListe" style="display:flex;flex-direction:column;gap:6px"></div>
@@ -438,20 +439,27 @@ function hareketliBul(sahne) {
   sahne.updateMatrixWorld(true);
   const sayac = {}, liste = [], secili = new Set(), menteseler = [], kulplar = [];
   const atasiAd = (o, re) => { let g = false; o.traverseAncestors(a => { if (re.test(a.name || '')) g = true; }); return g; };
+  // Sürgülü (tekerlekli) yatak: adı YATAK, içinde tekerlek/araba rayı var, yatak boyunda; içinde başka yatak adayı yok
+  const tekerlekli = o => { let t = false; o.traverse(x => { if (/TEKERLEK|ARABAL|TEKER_/i.test(x.name || '')) t = true; }); return t; };
+  const yatakAday = o => { if (o.isMesh || !/YATAK/i.test(o.name || '') || !tekerlekli(o)) return false;
+    const z = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()); return Math.min(z.x, z.z) > 0.6 && z.y > 0.25 && z.y < 1.4; };
+  const yataklar = new Set(); sahne.traverse(o => { if (yatakAday(o) && !o.children.some(yatakAday)) yataklar.add(o); });
   sahne.traverse(o => {
     if (o.isMesh) { if (/MENTE/i.test(o.name || '') || atasiAd(o, /MENTE/i)) menteseler.push(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3())); return; }
     const ad = o.name || ''; sayac[ad] = (sayac[ad] || 0) + 1;
     if (/KULP|HANDLE|TUTAMA|KOLU/i.test(ad) && !/PANEL|ALTI/i.test(ad)) kulplar.push(o);
     let tur = null;
-    if (CEK_AD.test(ad) && !CEK_DIS.test(ad)) tur = 'cekmece';
+    if (yataklar.has(o)) tur = 'yatak';
+    else if (CEK_AD.test(ad) && !CEK_DIS.test(ad)) tur = 'cekmece';
     else if (KAPI_AD.test(ad) && !KAPI_DIS.test(ad)) tur = 'kapak';
     if (!tur) return;
-    let ust = false; o.traverseAncestors(a => { if (secili.has(a)) ust = true; }); if (ust) return;
+    let ust = false, yatakUst = null; o.traverseAncestors(a => { if (secili.has(a)) { if (yataklar.has(a)) yatakUst ||= a; else ust = true; } }); if (ust) return;
+    if (yatakUst && tur !== 'cekmece') return;   // yatağın içinde yalnızca çekmeceler ayrıca hareket eder
     const bb = new THREE.Box3().setFromObject(o); if (bb.isEmpty()) return;
     const sz = bb.getSize(new THREE.Vector3());
     if (tur === 'kapak' && (Math.min(sz.x, sz.z) > 0.2 || Math.max(sz.x, sz.z) < 0.2 || sz.y < 0.2)) return;   // kapak gibi ince ve büyük olmalı
     if (tur === 'cekmece' && (sz.y > 0.6 || Math.max(sz.x, sz.z) < 0.15)) return;
-    secili.add(o); liste.push({ node: o, id: ad + '#' + sayac[ad], tur, bb });
+    secili.add(o); liste.push({ node: o, id: ad + '#' + sayac[ad], tur, bb, yatakUstNode: yatakUst });
   });
   // Başka bir kapağın yüzeyinde duran ince parça (ayna, kaplama) ayrı kapak değildir: o kapakla birlikte hareket eder
   for (let i = liste.length - 1; i >= 0; i--) {
@@ -475,6 +483,29 @@ function hareketliBul(sahne) {
   };
   const disYon = (h, bb, n, w, oto) => { const a = bosluk(h, bb, n, w, 1), b = bosluk(h, bb, n, w, -1); return Math.abs(a - b) > 0.15 ? (a > b ? 1 : -1) : oto; };
   for (const h of liste) {
+    if (h.yatakUstNode) h.ust = liste.find(y => y.node === h.yatakUstNode)?.id;
+    if (h.tur !== 'yatak') continue;
+    // en yakın öbür yatağa doğru, aralarındaki eksende kayar; mesafe: yatağın kendi yüzeyinden ilk engele kadar
+    const bb = new THREE.Box3().setFromObject(h.node), c = bb.getCenter(new THREE.Vector3());
+    const diger = liste.filter(y => y.tur === 'yatak' && y !== h).map(y => new THREE.Box3().setFromObject(y.node).getCenter(new THREE.Vector3()))
+      .sort((a, b) => a.distanceTo(c) - b.distanceTo(c))[0];
+    if (!diger) { h.tur = null; continue; }
+    const fark = diger.clone().sub(c), eksen = Math.abs(fark.x) > Math.abs(fark.z) ? 'x' : 'z', yon = Math.sign(fark[eksen]) || 1, dik = eksen === 'x' ? 'z' : 'x';
+    const kendi = new Set(); h.node.traverse(x => kendi.add(x));
+    const engelY = engel.filter(m => !kendi.has(m) && !gizliDonanim(m));
+    const hucre = new Map(), v = new THREE.Vector3();
+    h.node.traverse(m => { if (!m.isMesh || gizliDonanim(m)) return; const pos = m.geometry.attributes.position, adim = Math.max(1, Math.floor(pos.count / 4000));
+      for (let i = 0; i < pos.count; i += adim) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        const k = Math.round(v[dik] / 0.04) + ':' + Math.round(v.y / 0.04), e = hucre.get(k); if (!e || v[eksen] * yon > e[eksen] * yon) hucre.set(k, v.clone()); } });
+    let min = Infinity; const d = new THREE.Vector3(); d[eksen] = yon;
+    for (const p of hucre.values()) { rc.set(p.clone().addScaledVector(d, -0.002), d); rc.near = 0; rc.far = 3; const vur = rc.intersectObjects(engelY, false)[0]; if (vur && vur.distance < min) min = vur.distance; }
+    rc.far = Infinity;
+    Object.assign(h, { eksen, otoDis: yon, mesafe: isFinite(min) ? Math.max(0, min - 0.007) : 0 });
+    if (h.mesafe < 0.05) h.tur = null;   // kayacak yeri yok
+  }
+  for (let i = liste.length - 1; i >= 0; i--) if (!liste[i].tur) liste.splice(i, 1);
+  for (const h of liste) {
+    if (h.tur === 'yatak') continue;
     const bb = new THREE.Box3().setFromObject(h.node), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
     const pc = new THREE.Box3().setFromObject(h.node.parent || h.node).getCenter(new THREE.Vector3());
     if (h.tur === 'kapak') {
@@ -571,7 +602,7 @@ function hareketliBul(sahne) {
 // Kayıtlı düzeltmelerle (menteşe tarafı / yön / devre dışı) hareket parametrelerini hesapla
 function hareketParam(h) {
   const ayar = (kabinBul(kabin.id)?.hareketli || {})[h.id] || {}, eski = HAREKET[h.id] || {};
-  const P = { tur: h.tur, durum: eski.durum || 0, hedef: eski.hedef || 0, iptal: !!ayar.iptal };
+  const P = { tur: h.tur, durum: eski.durum || 0, hedef: eski.hedef || 0, iptal: !!ayar.iptal, ust: h.ust || null };
   const surgu = h.tur === 'kapak' && (ayar.tip ? ayar.tip === 'surgu' : h.surgu);
   if (surgu) {   // sürgü kapı: kendi düzleminde yana kayar
     const v = new THREE.Vector3(); v[h.w] = h.surguYon * (ayar.tersYon ? -1 : 1) * h.genislik * 0.85;
@@ -600,6 +631,8 @@ function hareketUygula() {
     const P = o.userData && o.userData.hid && HAREKET[o.userData.hid]; if (!P) return;
     if (P.tur === 'kapak') { T.makeTranslation(P.pivot.x, P.pivot.y, P.pivot.z); R.makeRotationY(P.isaret * P.aci * P.durum); M.copy(T).multiply(R).multiply(T.makeTranslation(-P.pivot.x, -P.pivot.y, -P.pivot.z)); }
     else M.makeTranslation(P.vektor.x * P.durum, P.vektor.y * P.durum, P.vektor.z * P.durum);
+    const U = P.ust && HAREKET[P.ust];   // yatağın içindeki çekmece: yatak kayınca onunla gider
+    if (U && U.vektor) M.premultiply(T.makeTranslation(U.vektor.x * U.durum, U.vektor.y * U.durum, U.vektor.z * U.durum));
     o.matrix.copy(M); o.matrixWorldNeedsUpdate = true;
   });
 }
@@ -861,8 +894,17 @@ function ortalama(dizi) {
   return { p: p.divideScalar(dizi.length), q: new THREE.Quaternion(qx, qy, qz, qw).normalize() };
 }
 function ilerleme(oran) { $('ilerleme').firstChild.style.width = Math.min(100, oran * 100) + '%'; }
+// QR duvarda dik durur: tam AR'da (dünya ekseni yerçekimine göre) QR'ın eğimini ve kendi düzlemindeki dönüklüğünü at,
+// yalnızca baktığı yönü (duvarın yönünü) kullan → kabin her zaman yere paralel ve dik açılır
+function duzle(q) {
+  const z = new THREE.Vector3(0, 0, 1).applyQuaternion(q); z.y = 0;
+  if (z.lengthSq() < 0.25) return q;                     // QR yatay duruyorsa (masada) düzleme yapma
+  z.normalize(); const y = new THREE.Vector3(0, 1, 0), x = new THREE.Vector3().crossVectors(y, z);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
 function olcumEkle(kod, m, boy) {
-  const p = new THREE.Vector3(), q = new THREE.Quaternion(); m.decompose(p, q, new THREE.Vector3());
+  const p = new THREE.Vector3(); let q = new THREE.Quaternion(); m.decompose(p, q, new THREE.Vector3());
+  if (xrModu) q = duzle(q);
   qrCerceve.matrix.copy(m).multiply(new THREE.Matrix4().makeScale(boy, boy, 1)); qrCerceve.matrixWorldNeedsUpdate = true; qrCerceve.visible = true;
   if (!xrModu && anaKod && kod !== anaKod) { olc = {}; anaKod = null; }      // kamera modu: görünen QR'a geç
   const dizi = (olc[kod] ||= []);
@@ -1562,7 +1604,7 @@ function hareketPanelKur() {
   hareketListe.forEach(h => {
     const ayar = (kb && kb.hareketli && kb.hareketli[h.id]) || {};
     const d = document.createElement('div'); d.className = 'hSatir' + (ayar.iptal ? ' iptal' : '');
-    d.innerHTML = `<div class="ad" title="${h.id}">${hareketKisaAd(h.id)}<small>${HAREKET[h.id] && HAREKET[h.id].tur === 'surgu' ? 'sürgü kapı' : h.tur === 'kapak' ? 'kapak' + (h.menteseBulundu ? '' : ' · menteşe bulunamadı') : 'çekmece'}</small></div>
+    d.innerHTML = `<div class="ad" title="${h.id}">${hareketKisaAd(h.id)}<small>${h.tur === 'yatak' ? 'sürgülü yatak · ' + Math.round(h.mesafe * 1000) + ' mm' : HAREKET[h.id] && HAREKET[h.id].tur === 'surgu' ? 'sürgü kapı' : h.tur === 'kapak' ? 'kapak' + (h.menteseBulundu ? '' : ' · menteşe bulunamadı') : 'çekmece'}</small></div>
       <div class="dg"><button class="kucuk" data-i="ac">Aç/Kapat</button>${h.tur === 'kapak' ? '<button class="kucuk ikincil" data-i="tip">' + (HAREKET[h.id] && HAREKET[h.id].tur === 'surgu' ? 'Menteşeli yap' : 'Sürgü yap') + '</button>' : ''}${h.tur === 'kapak' && !(HAREKET[h.id] && HAREKET[h.id].tur === 'surgu') ? '<button class="kucuk ikincil" data-i="tersTaraf">Menteşe ⇄</button>' : ''}<button class="kucuk ikincil" data-i="tersYon">Yön ⇅</button><button class="kucuk ikincil" data-i="iptal">${ayar.iptal ? 'Etkinleştir' : 'Devre dışı'}</button></div>`;
     d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
       const i = b.dataset.i;
@@ -2309,6 +2351,5 @@ $('kaydetBtn').onclick = () => {
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('editor').style.display === 'block') modSec(null, 'İptal edildi.'); });
 if (params.has('duzenle')) $('editorAc').click();
 </script>
-
-
-</body></html>
+</body>
+</html>
