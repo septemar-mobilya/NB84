@@ -316,6 +316,15 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const $ = id => document.getElementById(id);
 const VERI = JSON.parse($('SEPTEMAR_VERI').textContent);
 const MOBIL = matchMedia('(pointer:coarse)').matches || innerWidth < 760;
+/* QR her okutulduğunda her şey sıfırdan: telefonda eski ayar tutulmaz, açık kalmış sayfa geri gelirse yeniden yüklenir */
+try { Object.keys(localStorage).filter(k => k.startsWith('septemar_')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+let gizlenme = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { gizlenme = Date.now(); return; }
+  const editorAcik = document.getElementById('editor') && document.getElementById('editor').style.display === 'block';
+  if (MOBIL && !editorAcik && !xrSession && gizlenme && Date.now() - gizlenme > 1500) location.reload();   // AR oturumu sürüyorsa dokunma
+});
 if (MOBIL) document.body.classList.add('mobil');
 VERI.kabinler ||= []; VERI.qrlar ||= [];
 const params = new URLSearchParams(location.search);
@@ -491,6 +500,35 @@ function hareketliBul(sahne) {
     });
     h.ekler = ek; ek.forEach(o => o.traverse(x => hareketliIc.add(x)));
   }
+  // Açılma açısı sınırı: kapak döndükçe önüne bir şey (komodin, duvar, dolap) çıkıyorsa orada dursun
+  const kutular = []; sahne.traverse(o => { if (o.isMesh && o.visible && !gizliDonanim(o)) kutular.push({ o, b: new THREE.Box3().setFromObject(o) }); });
+  for (const h of liste) {
+    if (h.tur !== 'kapak' || h.surgu) continue;
+    const kendi = new Set(); h.node.traverse(x => kendi.add(x)); (h.ekler || []).forEach(e => e.traverse(x => kendi.add(x)));
+    const mn = new THREE.Vector3().fromArray(h.mn), mx = new THREE.Vector3().fromArray(h.mx), c = new THREE.Vector3().fromArray(h.c), { w, n } = h;
+    const kapali = new THREE.Box3(mn.clone(), mx.clone()).expandByScalar(0.03);   // kapağa zaten değen kasa/çıta/dikme engel sayılmaz
+    const en = mx[w] - mn[w], kal = mx[n] - mn[n], Y = new THREE.Vector3(0, 1, 0); h.maxAci = {};
+    for (const taraf of [1, -1]) {
+      const pivot = c.clone(); pivot[w] = taraf > 0 ? mx[w] : mn[w];
+      const r = Math.hypot(en, kal) + 0.05;
+      const alan = new THREE.Box3(new THREE.Vector3(pivot.x - r, mn.y, pivot.z - r), new THREE.Vector3(pivot.x + r, mx.y, pivot.z + r));
+      const engel = kutular.filter(k => !kendi.has(k.o) && k.b.intersectsBox(alan) && !k.b.intersectsBox(kapali)).map(k => k.o);
+      const d0 = new THREE.Vector3(); d0[w] = -taraf; const n0 = new THREE.Vector3(); n0[n] = 1;   // menteşeden serbest kenara / kapak kalınlığı
+      const yler = []; for (let y = mn.y + 0.03; y < mx.y - 0.02; y += 0.08) yler.push(y);
+      for (const isaret of [1, -1]) {
+        let son = h.aci;
+        dongu: for (let a = 4; a <= h.aci; a += 2) {
+          const q = isaret * THREE.MathUtils.degToRad(a), d = d0.clone().applyAxisAngle(Y, q), nn = n0.clone().applyAxisAngle(Y, q);
+          for (const of of [-kal / 2, 0, kal / 2]) for (const y of yler) {   // ön yüz, orta, arka yüz
+            rc.set(new THREE.Vector3(pivot.x, y, pivot.z).addScaledVector(nn, of), d); rc.near = 0.04; rc.far = en;
+            if (rc.intersectObjects(engel, false).length) { son = Math.max(15, a - 4); break dongu; }
+          }
+        }
+        h.maxAci[taraf + '|' + isaret] = son;
+      }
+    }
+  }
+  rc.near = 0; rc.far = Infinity;
   return liste;
 }
 // Kayıtlı düzeltmelerle (menteşe tarafı / yön / devre dışı) hareket parametrelerini hesapla
@@ -508,7 +546,8 @@ function hareketParam(h) {
     const ex = c.x - pivot.x, ez = c.z - pivot.z, t = 0.2;
     const yeniX = ex * Math.cos(t) + ez * Math.sin(t), yeniZ = -ex * Math.sin(t) + ez * Math.cos(t);
     const ilerleme = (h.n === 'x' ? yeniX - ex : yeniZ - ez) * dis;   // serbest kenar dışarı gitsin
-    Object.assign(P, { pivot, isaret: ilerleme > 0 ? 1 : -1, aci: THREE.MathUtils.degToRad(h.aci) });
+    const isaret = ilerleme > 0 ? 1 : -1, sinir = h.maxAci ? h.maxAci[taraf + '|' + isaret] : null;
+    Object.assign(P, { pivot, isaret, aci: THREE.MathUtils.degToRad(sinir != null ? Math.min(h.aci, sinir) : h.aci) });
   } else {
     const v = new THREE.Vector3(); v[h.eksen] = h.otoDis * (ayar.tersYon ? -1 : 1) * h.mesafe; P.vektor = v;
   }
@@ -664,7 +703,6 @@ let anaKod = null, ince = { ...SIFIR };
 function inceYukle(kod) {
   ince = { ...SIFIR };
   const q = VERI.qrlar.find(x => x.kod === kod); if (q && q.ince) ince = { ...SIFIR, ...q.ince };
-  try { const s = localStorage.getItem('septemar_ar_ince_' + kod); if (s) ince = JSON.parse(s); } catch (e) {}
   inceGoster();
 }
 function inceMatris() {
@@ -676,7 +714,7 @@ function inceGoster() { $('inceDeger').textContent = `${anaKod && anaKod !== '__
 document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
   const [e, yon] = b.dataset.n.split(','); const k = yon === '+' ? 1 : -1;
   if (e === 'r' || e === 't') ince[e] = +(ince[e] + 0.5 * k).toFixed(1); else ince[e] += 5 * k;
-  try { if (anaKod) localStorage.setItem('septemar_ar_ince_' + anaKod, JSON.stringify(ince)); } catch (er) {}
+
   inceGoster(); konumGuncelle();
 });
 $('inceSifir').onclick = () => { ince = { ...SIFIR }; try { localStorage.removeItem('septemar_ar_ince_' + anaKod); } catch (e) {} inceGoster(); konumGuncelle(); };
@@ -1067,7 +1105,7 @@ const QL = false; // Apple AR Quick Look, USDZ içindeki resme (QR) kilitlenmeyi
 const IOS_YONLER = [new THREE.Matrix4().makeRotationX(-Math.PI / 2),
   new THREE.Matrix4().makeRotationY(Math.PI).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2)),
   new THREE.Matrix4(), new THREE.Matrix4().makeRotationX(Math.PI / 2)];
-let iosYon = 0; try { iosYon = +(localStorage.getItem('septemar_ios_yon') || 0) % IOS_YONLER.length; } catch (e) {}
+let iosYon = 0;
 let iosUrl = null;
 function iosQr() { return aktifQr && aktifQr.kabin === kabin.id ? aktifQr : VERI.qrlar.find(q => q.kabin === kabin.id && QRLAR[q.kod]); }
 async function qrPng(metin) {
@@ -1220,7 +1258,7 @@ function quickLookAc(url) {
 }
 $('iosTest').onclick = () => quickLookAc(iosTestUrl);
 $('iosAr').onclick = () => quickLookAc(iosUrl);
-$('iosYon').onclick = () => { iosYon = (iosYon + 1) % IOS_YONLER.length; try { localStorage.setItem('septemar_ios_yon', iosYon); } catch (e) {} iosHazirla(); };
+$('iosYon').onclick = () => { iosYon = (iosYon + 1) % IOS_YONLER.length; iosHazirla(); };
 
 /* =====================================================================
    MOD 3: Uygulamanın kendi takip motoru (8th Wall SLAM) — iPhone ve
