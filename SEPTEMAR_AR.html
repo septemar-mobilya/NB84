@@ -351,8 +351,9 @@ function normalize(sahne, yukari = 'oto') {
 function modeliHafiflet(sahne, hareketliler = []) {
   sahne.updateMatrixWorld(true);
   const gruplar = new Map(), tekil = [], v = new THREE.Vector3(); let once = 0, atlanan = 0;
-  const hDugum = new Map(hareketliler.map(h => [h.node, h])), hGruplar = new Map(hareketliler.map(h => [h.id, new Map()]));
-  const hangiHareketli = o => { let r = null; o.traverseAncestors(a => { if (!r && hDugum.has(a)) r = hDugum.get(a); }); return r; };
+  const hDugum = new Map(hareketliler.map(h => [h.node, h])); hareketliler.forEach(h => (h.ekler || []).forEach(e => hDugum.set(e, h)));
+  const hGruplar = new Map(hareketliler.map(h => [h.id, new Map()]));
+  const hangiHareketli = o => { let r = hDugum.get(o) || null; o.traverseAncestors(a => { if (!r && hDugum.has(a)) r = hDugum.get(a); }); return r; };
   const f32 = (a, n, k) => { const out = new Float32Array(n * k); if (a) for (let i = 0; i < n; i++) { out[i * k] = a.getX(i); if (k > 1) out[i * k + 1] = a.getY(i); if (k > 2) out[i * k + 2] = a.getZ(i); } return new THREE.BufferAttribute(out, k); };
   sahne.traverse(o => {
     if (!o.isMesh) return; once++;
@@ -406,11 +407,12 @@ const hareketKokleri = new Set();
 const hareketKisaAd = id => id.split('#')[0].replace(/^\d+-\d+[_-]/, '').replace(/MİSAFİR_(KABİN|KAMARA)_\d+_?/i, '').replace(/_v\d+/i, '').replace(/[-_]\d+$/, '').replace(/_+/g, ' ').trim();
 function hareketliBul(sahne) {
   sahne.updateMatrixWorld(true);
-  const sayac = {}, liste = [], secili = new Set(), menteseler = [];
+  const sayac = {}, liste = [], secili = new Set(), menteseler = [], kulplar = [];
   const atasiAd = (o, re) => { let g = false; o.traverseAncestors(a => { if (re.test(a.name || '')) g = true; }); return g; };
   sahne.traverse(o => {
     if (o.isMesh) { if (/MENTE/i.test(o.name || '') || atasiAd(o, /MENTE/i)) menteseler.push(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3())); return; }
     const ad = o.name || ''; sayac[ad] = (sayac[ad] || 0) + 1;
+    if (/KULP|HANDLE|TUTAMA/i.test(ad) && !/PANEL/i.test(ad)) kulplar.push(o);
     let tur = null;
     if (CEK_AD.test(ad) && !CEK_DIS.test(ad)) tur = 'cekmece';
     else if (KAPI_AD.test(ad) && !KAPI_DIS.test(ad)) tur = 'kapak';
@@ -443,11 +445,13 @@ function hareketliBul(sahne) {
     if (h.tur === 'kapak') {
       const n = sz.x < sz.z ? 'x' : 'z', w = n === 'x' ? 'z' : 'x';
       const yakin = menteseler.filter(p => p.y > bb.min.y - 0.05 && p.y < bb.max.y + 0.05 && p[w] > bb.min[w] - 0.12 && p[w] < bb.max[w] + 0.12 && p[n] > bb.min[n] - 0.15 && p[n] < bb.max[n] + 0.15);
-      let taraf = yakin.length ? (yakin.reduce((a, p) => a + p[w], 0) / yakin.length > c[w] ? 1 : -1) : 0;
-      if (!taraf) {   // menteşe yok: kulp/kolun ters tarafı
-        let kol = null; h.node.traverse(x => { if (!kol && x !== h.node && /KULP|KOL|HANDLE|K[İI]L[İI]T|TUTAMA/i.test(x.name || '')) kol = x; });
-        taraf = kol ? (new THREE.Box3().setFromObject(kol).getCenter(new THREE.Vector3())[w] > c[w] ? -1 : 1) : -1;
-      }
+      // Menteşe tarafı: önce kulp (menteşe kulpun karşı kenarındadır), yoksa menteşe parçaları
+      const kenarKulp = kulplar.map(k => new THREE.Box3().setFromObject(k).getCenter(new THREE.Vector3()))
+        .filter(p => p.y > bb.min.y && p.y < bb.max.y && p[w] > bb.min[w] - 0.02 && p[w] < bb.max[w] + 0.02 && p[n] > bb.min[n] - 0.12 && p[n] < bb.max[n] + 0.12 && Math.abs(p[w] - c[w]) > sz[w] * 0.25);
+      let taraf = 0;
+      if (kenarKulp.length) taraf = kenarKulp.reduce((a, p) => a + p[w], 0) / kenarKulp.length > c[w] ? -1 : 1;
+      else if (yakin.length) taraf = yakin.reduce((a, p) => a + p[w], 0) / yakin.length > c[w] ? 1 : -1;
+      else taraf = -1;
       // Sürgü kapı: menteşe yok, kendisinde/yanında sürgü kılavuzu-rayı var → kapının kaçtığı yuva tarafına kayar
       let surgu = false; const SURGU_AD = /SÜRGÜ|SURGU|KILAVUZ|ALBATUR|SLIDING|KIZAK/i;
       if (!yakin.length) { h.node.traverse(x => { if (SURGU_AD.test(x.name || '')) surgu = true; }); (h.node.parent ? h.node.parent.children : []).forEach(x => { if (SURGU_AD.test(x.name || '')) surgu = true; }); }
@@ -463,6 +467,29 @@ function hareketliBul(sahne) {
       else { eksen = sz.x > sz.z ? 'x' : 'z'; dis = disYon(h, bb, eksen, eksen === 'x' ? 'z' : 'x', Math.sign(c[eksen] - pc[eksen]) || 1); }
       Object.assign(h, { eksen, otoDis: dis, mesafe: sz[eksen] * 0.7 });
     }
+  }
+  // Kapağın kendi grubunda olmayan ama ona takılı donanım (kulp, kilit, topuz; sürgüde ray arabaları) kapakla birlikte hareket etsin
+  const hareketliIc = new Set(); liste.forEach(h => h.node.traverse(x => hareketliIc.add(x)));
+  const DONANIM = /KULP|K[İI]L[İI]T|WC|HANDLE|TUTAMA|TOPUZ|KOL_/i, SURME = /SÜRME|SURME|SLIDING|SÜRGÜ_S[İI]STEM/i;
+  for (const h of liste) {
+    if (h.tur !== 'kapak') continue;
+    const mn = new THREE.Vector3().fromArray(h.mn), mx = new THREE.Vector3().fromArray(h.mx), { n, w } = h;
+    const ata = new Set(); h.node.traverseAncestors(a => ata.add(a));
+    const ek = [], ekSet = new Set();
+    sahne.traverse(o => {
+      if (hareketliIc.has(o) || ata.has(o) || ekSet.has(o)) return;
+      let ustte = false; o.traverseAncestors(a => { if (ekSet.has(a)) ustte = true; }); if (ustte) return;
+      const ad = o.name || '';
+      let sistem = false; if (h.surgu) o.traverseAncestors(a => { if (SURME.test(a.name || '')) sistem = true; });
+      if (!(DONANIM.test(ad) && !/PANEL/i.test(ad)) && !sistem) return;
+      const b = new THREE.Box3().setFromObject(o); if (b.isEmpty()) return;
+      const c = b.getCenter(new THREE.Vector3()), s2 = b.getSize(new THREE.Vector3());
+      if (c[w] < mn[w] || c[w] > mx[w] || c[n] < mn[n] - 0.04 || c[n] > mx[n] + 0.04) return;
+      if (sistem && !DONANIM.test(ad)) { if (s2[w] > 0.25 || c.y < mx.y - 0.1) return; }   // ray değil, kapının üstündeki araba
+      else if (c.y < mn.y || c.y > mx.y) return;
+      ek.push(o); o.traverse(x => ekSet.add(x));
+    });
+    h.ekler = ek; ek.forEach(o => o.traverse(x => hareketliIc.add(x)));
   }
   return liste;
 }
