@@ -509,11 +509,14 @@ function hareketliBul(sahne) {
     // Kanadın ayrı modellenmiş katmanları (ön yüz, kaplama, kenar bandı, paslanmaz şerit): kardeş parçalardan
     // tamamen kanat hizasında kalanlar kanatla birlikte hareket eder; kasa, pervaz, eşik dışarıda kalır
     const kanatKutu = new THREE.Box3(mn.clone(), mx.clone()); kanatKutu.min[w] -= 0.007; kanatKutu.max[w] += 0.007; kanatKutu.min.y -= 0.006; kanatKutu.max.y += 0.006; kanatKutu.min[n] -= 0.015; kanatKutu.max[n] += 0.015;
-    (h.node.parent ? h.node.parent.children : []).forEach(o => {
-      if (o === h.node || hareketliIc.has(o) || /MENTE|KASA|PERVAZ|E[ŞS][İI]K/i.test(o.name || '')) return;
-      const b = new THREE.Box3().setFromObject(o); if (b.isEmpty() || !kanatKutu.containsBox(b)) return;
-      ek.push(o); o.traverse(x => ekSet.add(x));
-    });
+    // kapı grubunda ve kapı donanım (AKSESUAR) gruplarında kanat hizasına tamamen sığan parçalar: barel, giyotin, ön kaplama…
+    const ara = o => {
+      if (o === h.node || hareketliIc.has(o) || /MENTE|KASA|PERVAZ|E[ŞS][İI]K|KAR[ŞS]ILIK|YUVA/i.test(o.name || '')) return;
+      const b = new THREE.Box3().setFromObject(o); if (b.isEmpty() || !b.intersectsBox(kanatKutu)) return;
+      if (kanatKutu.containsBox(b)) { ek.push(o); o.traverse(x => ekSet.add(x)); return; }
+      if (/AKSESUAR/i.test(o.name || '')) o.children.forEach(ara);   // yalnızca kapı donanım gruplarının içine in
+    };
+    (h.node.parent ? h.node.parent.children : []).forEach(ara);
     sahne.traverse(o => {
       if (hareketliIc.has(o) || ata.has(o) || ekSet.has(o)) return;
       let ustte = false; o.traverseAncestors(a => { if (ekSet.has(a)) ustte = true; }); if (ustte) return;
@@ -574,8 +577,12 @@ function hareketParam(h) {
     const pivot = c.clone(); pivot[h.w] = taraf > 0 ? mx[h.w] : mn[h.w];
     const ex = c.x - pivot.x, ez = c.z - pivot.z, t = 0.2;
     const yeniX = ex * Math.cos(t) + ez * Math.sin(t), yeniZ = -ex * Math.sin(t) + ez * Math.cos(t);
-    const ilerleme = (h.n === 'x' ? yeniX - ex : yeniZ - ez) * dis;   // serbest kenar dışarı gitsin
-    const isaret = ilerleme > 0 ? 1 : -1, sinir = h.maxAci ? h.maxAci[taraf + '|' + isaret] : null;
+    const ilerleme = (h.n === 'x' ? yeniX - ex : yeniZ - ez) * h.otoDis;   // serbest kenar dışarı gitsin
+    let isaret = ilerleme > 0 ? 1 : -1;
+    // Kasa/kapı stopu bir yönü daha ilk derecelerde kapatıyorsa kapı öbür yöne açılır (stop hangi taraftaysa kapı oradan açılmaz)
+    if (h.maxAci && h.maxAci[taraf + '|' + isaret] <= 20 && h.maxAci[taraf + '|' + -isaret] > 45) isaret = -isaret;
+    if (ayar.tersYon) isaret = -isaret;
+    const sinir = h.maxAci ? h.maxAci[taraf + '|' + isaret] : null;
     Object.assign(P, { pivot, isaret, aci: THREE.MathUtils.degToRad(sinir != null ? Math.min(h.aci, sinir) : h.aci) });
   } else {
     const v = new THREE.Vector3(); v[h.eksen] = h.otoDis * (ayar.tersYon ? -1 : 1) * h.mesafe; P.vektor = v;
