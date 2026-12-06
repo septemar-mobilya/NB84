@@ -426,6 +426,43 @@ function sadeDizi(pos, nor, uv, idx, hucre) {
   for (let i = 0; i < idx.length; i += 3) { const a = yeniNo[idx[i]], b = yeniNo[idx[i + 1]], c = yeniNo[idx[i + 2]]; if (a !== b && b !== c && a !== c) { I[t++] = a; I[t++] = b; I[t++] = c; } }
   return { P, N, U, I: I.slice(0, t) };
 }
+// Aynı yerde üst üste duran kalınlıksız kaplama levhaları (Visualize yüz görünümleri: ön yüz, arka yüz, gövde görünümü)
+// telefonda birbirine karışıp yamalı görünür. Her levha yalnızca kendi baktığı yönden görünsün; iki yöne bakan gövde
+// katmanının, tek yönlü kaplamalarla çakışan üçgenleri atılsın.
+function cakisanYuzeyleriDuzelt(sahne) {
+  sahne.updateMatrixWorld(true);
+  const gruplar = new Map(), b = new THREE.Box3(), s = new THREE.Vector3();
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), n = new THREE.Vector3();
+  sahne.traverse(o => {
+    if (!o.isMesh || !o.geometry.index || Array.isArray(o.material) || !o.parent) return;
+    b.setFromObject(o).getSize(s);
+    if (Math.min(s.x, s.y, s.z) > 0.0003 || Math.max(s.x, s.y, s.z) < 0.05) return;   // yalnızca kalınlıksız levhalar
+    const ax = s.x <= s.y && s.x <= s.z ? 'x' : s.y <= s.z ? 'y' : 'z';
+    const key = o.parent.uuid + '|' + ax + '|' + [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(v => Math.round(v * 500)).join(',');
+    const pos = o.geometry.attributes.position, idx = o.geometry.index.array, isaret = new Int8Array(idx.length / 3); let art = 0, eks = 0;
+    for (let t = 0; t < idx.length; t += 3) {
+      A.fromBufferAttribute(pos, idx[t]).applyMatrix4(o.matrixWorld); B.fromBufferAttribute(pos, idx[t + 1]).applyMatrix4(o.matrixWorld); C.fromBufferAttribute(pos, idx[t + 2]).applyMatrix4(o.matrixWorld);
+      n.subVectors(B, A).cross(C.sub(A)); const v = n[ax]; isaret[t / 3] = v > 0 ? 1 : v < 0 ? -1 : 0; if (v > 0) art++; else if (v < 0) eks++;
+    }
+    const top = art + eks || 1, yon = art / top > 0.95 ? 1 : eks / top > 0.95 ? -1 : 0;
+    if (!gruplar.has(key)) gruplar.set(key, []); gruplar.get(key).push({ o, yon, isaret });
+  });
+  const tekYuz = new Map(), tekYuzMat = m => { if (!tekYuz.has(m)) { const k = m.clone(); k.side = THREE.FrontSide; tekYuz.set(m, k); } return tekYuz.get(m); };
+  let duzelen = 0;
+  for (const g of gruplar.values()) {
+    if (g.length < 2) continue;
+    const yonler = new Set(g.filter(e => e.yon).map(e => e.yon)); if (!yonler.size) continue;
+    const ikiYonlu = g.filter(e => !e.yon); if (!ikiYonlu.length && yonler.size < 2) continue;
+    for (const e of ikiYonlu) {
+      const idx = e.o.geometry.index.array, kalan = [];
+      for (let t = 0; t < idx.length; t += 3) if (!yonler.has(e.isaret[t / 3])) kalan.push(idx[t], idx[t + 1], idx[t + 2]);
+      if (!kalan.length) { e.o.visible = false; continue; }
+      e.o.geometry = e.o.geometry.clone(); e.o.geometry.setIndex(kalan);
+    }
+    for (const e of g) if (e.o.visible) { e.o.material = tekYuzMat(e.o.material); duzelen++; }
+  }
+  return duzelen;
+}
 function modeliHafiflet(sahne, hareketliler = []) {
   sahne.updateMatrixWorld(true);
   const gruplar = new Map(), tekil = [], v = new THREE.Vector3(); let once = 0, atlanan = 0;
@@ -818,6 +855,7 @@ async function arModelYukle(url) {
       const merkez = new THREE.Box3().setFromObject(qrNode).getCenter(new THREE.Vector3());
       eskiT = new THREE.Matrix4().compose(merkez, q, new THREE.Vector3(1, 1, 1)); qrNode.visible = false;
     }
+    cakisanYuzeyleriDuzelt(model);
     hareketListe = hareketliBul(model);
     model = modeliHafiflet(model, hareketListe);
     for (const k in HAREKET) delete HAREKET[k];
