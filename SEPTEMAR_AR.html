@@ -449,6 +449,10 @@ function cakisanYuzeyleriDuzelt(sahne) {
   });
   const tekYuz = new Map(), tekYuzMat = m => { if (!tekYuz.has(m)) { const k = m.clone(); k.side = THREE.FrontSide; tekYuz.set(m, k); } return tekYuz.get(m); };
   let duzelen = 0;
+  // Tek yöne bakan kaplama levhaları (kapı/panel kaplamaları) arkalarındaki gövde yüzeyine 0–1,5 mm yakın durur:
+  // çizimde her zaman öne çıksınlar (konumları değişmez)
+  const one = new Map(), oneMat = m => { if (!one.has(m)) { const k = m.clone(); k.polygonOffset = true; k.polygonOffsetFactor = -1; k.polygonOffsetUnits = -4; one.set(m, k); } return one.get(m); };
+  for (const g of gruplar.values()) for (const e of g) if (e.yon) e.o.material = oneMat(e.o.material);
   for (const g of gruplar.values()) {
     if (g.length < 2) continue;
     const yonler = new Set(g.filter(e => e.yon).map(e => e.yon)); if (!yonler.size) continue;
@@ -823,7 +827,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 0.8));
 const dl = new THREE.DirectionalLight(0xffffff, 1.0); dl.position.set(1, 2, 1); scene.add(dl);
 try { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); } catch (e) {}
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
-const camera = new THREE.PerspectiveCamera(60, 1, 0.02, 100); camera.matrixAutoUpdate = false;
+const camera = new THREE.PerspectiveCamera(60, 1, 0.08, 40);   // yakın sınır 8 cm: telefonda derinlik hassasiyeti (üst üste duran ince yüzeyler karışmasın) camera.matrixAutoUpdate = false;
 const kok = new THREE.Group(); kok.matrixAutoUpdate = false; kok.visible = false; scene.add(kok);
 const qrCerceve = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1)), new THREE.LineBasicMaterial({ color: 0x00ff66, depthTest: false, transparent: true }));
 qrCerceve.renderOrder = 999;
