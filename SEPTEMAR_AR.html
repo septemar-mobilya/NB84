@@ -904,7 +904,7 @@ async function arModelYukle(url) {
     durum($('modelDurum'), `Model hazır — ${fmt(boy.x)} × ${fmt(boy.y)} × ${fmt(boy.z)} mm${carpan !== 1 ? ' (mm birimli GLB)' : ''} · ${fmt(oz.once)} parça → ${oz.sonra} (gizli donanım ${oz.atlanan} çıkarıldı) · bu kabinde ${nQr} QR` + (oz.inceltilen ? ` · ağır model: ${oz.inceltilen} aşırı ayrıntılı parça inceltildi (${(oz.ucgenOnce / 1e6).toFixed(1)} → ${(oz.ucgenSonra / 1e6).toFixed(1)} M üçgen)` : ''), nQr ? 'ok' : 'uyari');
     $('arBaslat').disabled = false; if (IOS) iosHazirla();
     xrGoruntuHazir = goruntuleriHazirla().catch(e => { xrGoruntuHazir = null; return []; });
-  } catch (e) { console.error('model', e); durum($('modelDurum'), `Model açılamadı: "${kabin.model}". [${adim}: ${(e && (e.message || e.type)) || e}] Dosya adı aynı mı, dosya bu sayfayla aynı klasörde mi?`, 'hata'); }
+  } catch (e) { console.error('model', e); durum($('modelDurum'), `Model açılamadı: "${kabin.model}". [${adim}: ${(e && (e.message || (e.error && (e.error.message || e.error)) || e.type)) || e}] Dosya adı aynı mı, dosya bu sayfayla aynı klasörde mi?`, 'hata'); }
 }
 if (kabin.model) arModelYukle(modelUrl(kabin.model));
 $('dosyaBtn').onclick = () => $('dosyaSec').click();
