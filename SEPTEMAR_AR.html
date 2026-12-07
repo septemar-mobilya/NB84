@@ -388,6 +388,15 @@ const fmt = v => Math.round(v).toLocaleString('tr-TR');
 /* ---------------- GLB yükleme ---------------- */
 const loader = new GLTFLoader();
 const draco = new DRACOLoader(); draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.6/'); loader.setDRACOLoader(draco);
+// iPhone: Launch görüntüleyicisinde (Safari değil) three dokuları ImageBitmap olarak açar; her biri bellekte kalır ve
+// çok dokulu modellerde (salon, lobi) iPhone'un sınırı dolar: sonraki dokular siyah, sayfadaki çizimler boş kalır.
+// iPhone'da dokular normal resim olarak yüklenir; tarayıcı ekran kartına aktardıktan sonra belleği kendisi boşaltabilir.
+const IOS_CIHAZ = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (IOS_CIHAZ) loader.register(parser => {
+  const tl = new THREE.TextureLoader(parser.options.manager); tl.setCrossOrigin(parser.options.crossOrigin || 'anonymous');
+  if (parser.options.requestHeader) tl.setRequestHeader(parser.options.requestHeader);
+  parser.textureLoader = tl; return { name: 'IOS_RESIM_DOKU' };
+});
 loader.setMeshoptDecoder(MeshoptDecoder);
 // Modeli metreye çevirir (50 m'den büyükse mm kabul edilir) ve "yukarı" eksenini +Y yapar.
 // yukari: 'oto' | '+Y' | '-Y' | '+Z' | '-Z' | '+X' | '-X'
