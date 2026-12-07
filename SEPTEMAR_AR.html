@@ -1,10 +1,9 @@
 <!DOCTYPE html>
-<html lang="tr">
-<head>
+<html lang="tr"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
-<script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
+<script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&amp;redirect=true"></script>
 <title>Septemar AR – Kabin Yerleştirme</title>
 <style>
   :root { --lac:#0d1b2e; --lac2:#13263f; --mavi:#2f80ed; --yesil:#27ae60; --sari:#f2c94c; --kirmizi:#eb5757; --yazi:#e8eef7; }
@@ -172,10 +171,10 @@
 
   <div class="kart">
     <div id="cihazDurum" class="durum">Cihaz kontrol ediliyor…</div>
-    <button id="iosAr" style="display:none" disabled>AR'da Aç — kabinde gez (iPhone)</button>
+    <button id="iosAr" style="display:none" disabled="">AR'da Aç — kabinde gez (iPhone)</button>
     <div id="iosDurum" class="not" style="display:none"></div>
-    <button id="arBaslat" disabled>AR'ı Başlat</button>
-    <div class="sira"><button class="ikincil kucuk" id="iosTest" style="display:none" disabled>Test: QR'a kutu koy</button>
+    <button id="arBaslat" disabled="">AR'ı Başlat</button>
+    <div class="sira"><button class="ikincil kucuk" id="iosTest" style="display:none" disabled="">Test: QR'a kutu koy</button>
     <button class="ikincil kucuk" id="iosYon" style="display:none">Kabin yanlış yönde geldiyse: yönü değiştir</button></div>
     <div class="not">Duvardaki QR'ı ekranın ortasına alın, <b>40–80 cm</b> uzaktan ve olabildiğince karşıdan tutun.
       Uygulama QR'ı birkaç kez ölçüp kabini yerine sabitler; sonra kabinin içinde gezebilirsiniz.</div>
@@ -190,7 +189,7 @@
 
 <!-- ================= AR ================= -->
 <div id="ar">
-  <video id="video" playsinline muted></video>
+  <video id="video" playsinline="" muted=""></video>
   <div id="nisan"></div>
   <button id="menuAc" title="Menüleri göster">☰</button>
   <div id="ust">
@@ -247,7 +246,7 @@
       <div class="sira" style="align-items:center"><label style="flex:1">Kat<select id="edKat"></select></label><button class="kucuk ikincil" id="katEkle">+ Kat</button><button class="kucuk ikincil" id="katAd">Ad</button><button class="kucuk tehlike" id="katSil">Sil</button></div>
       <div class="not">Her katın planı ayrı: kat seçip o katın DXF'ini yükleyin. Kabinler ve QR'lar eklendikleri katta görünür. Birden fazla kata yayılan model (ör. lobi/merdiven) için her kata ayrı kabin ekleyin (aynı GLB, o katın döşeme kotu).</div>
       <input type="file" id="pdfSec" accept=".dxf,.pdf,image/*" style="display:none">
-      <div class="sira"><button class="kucuk" id="pdfBtn">Plan yükle (DXF / PDF)</button><button class="kucuk ikincil" id="kirpBtn">Planı kırp</button><button class="kucuk ikincil" id="kirpGeriBtn" disabled>Kırpmayı geri al</button></div>
+      <div class="sira"><button class="kucuk" id="pdfBtn">Plan yükle (DXF / PDF)</button><button class="kucuk ikincil" id="kirpBtn">Planı kırp</button><button class="kucuk ikincil" id="kirpGeriBtn" disabled="">Kırpmayı geri al</button></div>
       <div class="not"><b>DXF önerilir:</b> ölçek 1/1 gelir, tıklamalar köşe ve duvar çizgilerine yapışır. AutoCAD'de <b>Farklı Kaydet → DXF</b> (AutoCAD yoksa ücretsiz DWG TrueView ile DWG→DXF).</div>
       <div id="planDurum" class="durum">Plan yok</div>
     </div>
@@ -267,7 +266,7 @@
         <button class="kucuk ikincil" id="kabinDuzenle">Ad / model</button>
         <button class="kucuk tehlike" id="kabinSil">Sil</button>
       </div>
-      <input type="file" id="edGlbSec" accept=".glb,.gltf" multiple style="display:none">
+      <input type="file" id="edGlbSec" accept=".glb,.gltf" multiple="" style="display:none">
       <div class="sira"><button class="kucuk ikincil" id="edGlbBtn">GLB dosyalarını seç (bilgisayardan)</button></div>
       <div id="edModelDurum" class="durum">—</div>
       <div class="not"><b>Referans:</b> modelin üstten görünüşü planın üzerine çizilir. "2 nokta ile eşle"ye basın; önce modelde bir köşeye, sonra plandaki aynı köşeye tıklayın; aynısını ikinci (uzak) bir köşe için yapın.</div>
@@ -287,7 +286,7 @@
       <div class="sira">
         <label class="satir">Yukarı ekseni <select id="edYukari" style="width:auto;padding:5px"><option value="oto">Otomatik</option><option>+Y</option><option>+Z</option><option>-Z</option><option>-Y</option><option>+X</option><option>-X</option></select></label>
         <button class="kucuk ikincil" id="aynaBtn">Ayna</button>
-        <label class="satir"><input type="checkbox" id="edDigerleri" checked> diğer kabinler</label>
+        <label class="satir"><input type="checkbox" id="edDigerleri" checked=""> diğer kabinler</label>
       </div>
       <div class="not">Plan çizimleri gibi model de bu yükseklikten kesilip üstten gösterilir; tavan ve üst dolaplar gizlenir. Köşeler net görünmüyorsa kesit yüksekliğini değiştirin (ör. 300 = sadece bazalar, 1100 = duvar panelleri ve mobilyalar). Döşeme kotu: modelde zeminin yüksekliği. Üstten görünüşte cephe/pencere görüyorsanız <b>Yukarı ekseni</b>ni değiştirin.</div>
     </div>
@@ -297,7 +296,7 @@
       <div class="not">"QR ekle" → duvar yüzeyinde QR'ın merkezine tıklayın → sonra kabinin <b>içine doğru</b> (QR'ın baktığı yöne) bir yere tıklayın.</div>
       <div class="ikili">
         <div><div class="not">Yerden yükseklik (mm)</div><input type="number" id="edVarH" value="1200" step="10"></div>
-        <div style="display:flex;align-items:flex-end"><label class="satir"><input type="checkbox" id="edYasla" checked> yönü 90°'ye yasla</label></div>
+        <div style="display:flex;align-items:flex-end"><label class="satir"><input type="checkbox" id="edYasla" checked=""> yönü 90°'ye yasla</label></div>
       </div>
       <div class="sira"><button class="kucuk" id="qrEkleBtn">QR ekle</button><button class="kucuk ikincil" id="qrTasiBtn">QR taşı</button></div>
       <div id="qrListe" style="display:flex;flex-direction:column;gap:6px"></div>
@@ -902,7 +901,7 @@ async function arModelYukle(url) {
     durum($('modelDurum'), `Model hazır — ${fmt(boy.x)} × ${fmt(boy.y)} × ${fmt(boy.z)} mm${carpan !== 1 ? ' (mm birimli GLB)' : ''} · ${fmt(oz.once)} parça → ${oz.sonra} (gizli donanım ${oz.atlanan} çıkarıldı) · bu kabinde ${nQr} QR` + (oz.inceltilen ? ` · ağır model: ${oz.inceltilen} aşırı ayrıntılı parça inceltildi (${(oz.ucgenOnce / 1e6).toFixed(1)} → ${(oz.ucgenSonra / 1e6).toFixed(1)} M üçgen)` : ''), nQr ? 'ok' : 'uyari');
     $('arBaslat').disabled = false; if (IOS) iosHazirla();
     xrGoruntuHazir = goruntuleriHazirla().catch(e => { xrGoruntuHazir = null; return []; });
-  } catch (e) { console.error('model', e); durum($('modelDurum'), `Model açılamadı: "${kabin.model}". (${(e && (e.message || e.type)) || e}) Dosya adı aynı mı, dosya bu sayfayla aynı klasörde mi?`, 'hata'); }
+  } catch (e) { durum($('modelDurum'), `Model açılamadı: "${kabin.model}". Dosya adı aynı mı, dosya bu sayfayla aynı klasörde mi?`, 'hata'); }
 }
 if (kabin.model) arModelYukle(modelUrl(kabin.model));
 $('dosyaBtn').onclick = () => $('dosyaSec').click();
@@ -2550,5 +2549,6 @@ $('kaydetBtn').onclick = () => {
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('editor').style.display === 'block') modSec(null, 'İptal edildi.'); });
 if (params.has('duzenle')) $('editorAc').click();
 </script>
-</body>
-</html>
+
+
+</body></html>
