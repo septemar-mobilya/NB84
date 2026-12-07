@@ -1357,12 +1357,14 @@ function zipHizali(files) { // USDZ: sıkıştırmasız, 64 bayt hizalı
 }
 // USDA yazıcı: dokular JPEG olarak korunur, aynı malzemeli parçalar birleşir,
 // sadece görünmeyen donanım (menteşe, bağlantı, vida, ray, mekanizma) atlanır.
-const GIZLI_DONANIM = /MENTESE|MENTEŞE|KAPAT[IİıiI]C[IİıiI]|FASTMOUNT|(^|[_\s-])D[İIi]Ş\d*([_\s-]|$)|V[İI]DA|TANDEM|MANDAL|SWOODBox|ÇIT_ÇIT|MEKAN[İI]ZMA/i;
-// SWOOD kutu/parça adları donanım kelimesi taşır ama donanım değildir: "…_MENTEŞE_1_KAPAK_1" (menteşeli kapak kutusu
-// ve kapağı), "…_MENTEŞE_1-1" (kutu), "…_FASTMOUNTLU ARKALIK" (arkalık). Bu kalıplar çıkarılıp öyle bakılır.
-const SWOOD_TASIYICI = /MENTE[SŞ]E(_V\d+)?_\d+(?=_KAPAK|-\d+$|$)|FASTMOUNTLU(?=[\s_]+ARKALIK)/gi;   // MENTEŞE_V2_3_KAPAK gibi sürümlü kutular da
-const donanimAdi = ad => !!ad && GIZLI_DONANIM.test(ad.replace(SWOOD_TASIYICI, ''));
-function gizliDonanim(o) { if (donanimAdi(o.name)) return true; let g = false; o.traverseAncestors(a => { if (donanimAdi(a.name)) g = true; }); return g; }
+// Görünmeyen donanım (menteşe, fastmount, vida, mekanizma…) adından tanınıp çizilmez; model hafifler.
+// Adı yukarı doğru okunur: önce parça adı (KAPAK, ARKALIK) gelirse görünür — SWOOD kapak/arkalık adlarında "MENTEŞE",
+// "FASTMOUNT" de geçer (…_MENTEŞE_1_KAPAK_1, KAPAK_MENTEŞE_…, …_FASTMOUNTLU ARKALIK). "KAPAĞI" (taş/menteşe kapağı) parça sayılmaz.
+const GIZLI_DONANIM = /MENTESE|MENTEŞE|KAPAT[IİıiI]C[IİıiI]|FASTMOUNT|V[İI]DA|TANDEM|MANDAL|SWOODBox(?!Machining)|ÇIT_ÇIT|MEKAN[İI]ZMA/i;
+const DIS_DONANIM = /(^|[_\s-])(DİŞ|Diş|diş)\d*([_\s-]|$)/;   // büyük-küçük harf duyarlı: "DIŞ" (dış yüzey) gizlenmez
+const PARCA_ADI = /KAPAK(?![ĞG]I|LAR)|ARKAL[IİıiI]K/i;
+const donanimAdi = ad => !!ad && (GIZLI_DONANIM.test(ad) || DIS_DONANIM.test(ad));
+function gizliDonanim(o) { for (let x = o; x; x = x.parent) { const ad = x.name || ''; if (PARCA_ADI.test(ad)) return false; if (donanimAdi(ad)) return true; } return false; }
 async function dokuJpg(tex) {
   const im = tex.image, c = document.createElement('canvas'), olc = Math.min(1, 2048 / Math.max(im.width, im.height));
   c.width = Math.max(1, Math.round(im.width * olc)); c.height = Math.max(1, Math.round(im.height * olc)); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
