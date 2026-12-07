@@ -1360,7 +1360,7 @@ function zipHizali(files) { // USDZ: sıkıştırmasız, 64 bayt hizalı
 const GIZLI_DONANIM = /MENTESE|MENTEŞE|KAPAT[IİıiI]C[IİıiI]|FASTMOUNT|(^|[_\s-])D[İIi]Ş\d*([_\s-]|$)|V[İI]DA|TANDEM|MANDAL|SWOODBox|ÇIT_ÇIT|MEKAN[İI]ZMA/i;
 // SWOOD kutu/parça adları donanım kelimesi taşır ama donanım değildir: "…_MENTEŞE_1_KAPAK_1" (menteşeli kapak kutusu
 // ve kapağı), "…_MENTEŞE_1-1" (kutu), "…_FASTMOUNTLU ARKALIK" (arkalık). Bu kalıplar çıkarılıp öyle bakılır.
-const SWOOD_TASIYICI = /MENTE[SŞ]E_\d+(?=_KAPAK|-\d+$|$)|FASTMOUNTLU(?=[\s_]+ARKALIK)/gi;
+const SWOOD_TASIYICI = /MENTE[SŞ]E(_V\d+)?_\d+(?=_KAPAK|-\d+$|$)|FASTMOUNTLU(?=[\s_]+ARKALIK)/gi;   // MENTEŞE_V2_3_KAPAK gibi sürümlü kutular da
 const donanimAdi = ad => !!ad && GIZLI_DONANIM.test(ad.replace(SWOOD_TASIYICI, ''));
 function gizliDonanim(o) { if (donanimAdi(o.name)) return true; let g = false; o.traverseAncestors(a => { if (donanimAdi(a.name)) g = true; }); return g; }
 async function dokuJpg(tex) {
