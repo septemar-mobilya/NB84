@@ -877,6 +877,7 @@ let QRLAR = {};
 
 async function arModelYukle(url) {
   durum($('modelDurum'), 'Model yükleniyor…');
+  try { onizlemePlanCiz(null, null); } catch (e) {}   // plan ve QR yeri model beklenmeden görünsün
   let adim = 'indirme';
   try {
     // Ek model (mobilya, aksesuar): aynı klasörde "<kabin modeli> EK.glb" varsa kabinin kendi koordinatlarında eklenir
@@ -1714,8 +1715,18 @@ function planIzi(obj, kb, g, s) {
   if (!obj || kb.dosemeMm == null) return null;
   const lo = kb.dosemeMm / 1000 - 0.05, hi = kb.dosemeMm / 1000 + 2.2, yol = new Path2D(), v = new THREE.Vector3();
   let n = 0; obj.updateMatrixWorld(true);
+  const kb3 = new THREE.Box3();
   obj.traverse(o => {
     if (!o.isMesh || !o.visible || !o.geometry?.attributes?.position) return;
+    // ekranda birkaç pikselden küçük parça: üçgen üçgen değil, kutusu çizilir (telefonda hız)
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    kb3.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+    if (kb3.max.y < lo || kb3.min.y > hi) return;
+    const a1 = modeldenPlana(kb, kb3.min.x * 1000, kb3.min.z * 1000), a2 = modeldenPlana(kb, kb3.max.x * 1000, kb3.max.z * 1000);
+    if (Math.abs(a2.x - a1.x) * s < 6 && Math.abs(a2.y - a1.y) * s < 6) {
+      const c = modeldenPlana(kb, (kb3.min.x + kb3.max.x) * 500, kb3.min.z * 1000), d2 = modeldenPlana(kb, kb3.max.x * 1000, (kb3.min.z + kb3.max.z) * 500);
+      yol.moveTo(a1.x, a1.y); yol.lineTo(c.x, c.y); yol.lineTo(a2.x, a2.y); yol.lineTo(d2.x, d2.y); yol.closePath(); n++; return;
+    }
     const pos = o.geometry.attributes.position, idx = o.geometry.index, m = o.matrixWorld, T = idx ? idx.count : pos.count;
     const px = new Float32Array(pos.count), pz = new Float32Array(pos.count), py = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m); const q = modeldenPlana(kb, v.x * 1000, v.z * 1000); px[i] = q.x; pz[i] = q.y; py[i] = v.y; }
@@ -1723,7 +1734,7 @@ function planIzi(obj, kb, g, s) {
       let a = idx ? idx.getX(t) : t, b = idx ? idx.getX(t + 1) : t + 1, c = idx ? idx.getX(t + 2) : t + 2;
       if (Math.max(py[a], py[b], py[c]) < lo || Math.min(py[a], py[b], py[c]) > hi) continue;
       const alan = (px[b] - px[a]) * (pz[c] - pz[a]) - (pz[b] - pz[a]) * (px[c] - px[a]);
-      if (Math.abs(alan) * s * s < 0.02) continue;          // dikey yüzler (izdüşümü çizgi)
+      if (Math.abs(alan) * s * s < 0.3) continue;           // dikey yüzler ve piksel altı üçgenler
       if (alan < 0) { const x = b; b = c; c = x; }           // hepsi aynı yönde: dolgu birbirini silmez
       yol.moveTo(px[a], pz[a]); yol.lineTo(px[b], pz[b]); yol.lineTo(px[c], pz[c]); yol.closePath(); n++;
     }
@@ -1746,21 +1757,30 @@ function onizlemePlanCiz(bb, obj) {
   if (!P || !P.k || !kb || !kb.yer) { cv2.style.display = 'none'; return; }
   const K = P.kirp || { x0: 0, y0: 0, x1: P.w, y1: P.h };
   // kabinin plandaki kapladığı alan
-  const X0 = bb.min.x * 1000, X1 = bb.max.x * 1000, Z0 = bb.min.z * 1000, Z1 = bb.max.z * 1000;
-  const kose = [[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]].map(([X, Z]) => modeldenPlana(kb, X, Z));
+  const kose = bb ? [[bb.min.x, bb.min.z], [bb.max.x, bb.min.z], [bb.max.x, bb.max.z], [bb.min.x, bb.max.z]].map(([X, Z]) => modeldenPlana(kb, X * 1000, Z * 1000)) : null;
   const W = 1400, H = Math.max(200, Math.min(900, Math.round(W * (K.y1 - K.y0) / (K.x1 - K.x0))));
   cv2.width = W; cv2.height = H; const g = cv2.getContext('2d');
   const s = Math.min(W / (K.x1 - K.x0), H / (K.y1 - K.y0)), ox = (W - (K.x1 - K.x0) * s) / 2 - K.x0 * s, oy = (H - (K.y1 - K.y0) * s) / 2 - K.y0 * s;
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.setTransform(s, 0, 0, s, ox, oy);
   g.save(); g.beginPath(); g.rect(K.x0, K.y0, K.x1 - K.x0, K.y1 - K.y0); g.clip();
   if (P.tur === 'dxf' && P.seg) {
-    const sg = P.seg, yol = new Path2D();
-    for (let i = 0; i < sg.length; i += 4) { yol.moveTo(sg[i], sg[i + 1]); yol.lineTo(sg[i + 2], sg[i + 3]); }
-    g.lineWidth = 1.2 / s; g.strokeStyle = '#8a93a6'; g.stroke(yol);
+    const anahtar = [K.x0, K.y0, K.x1, K.y1, W, H].join(',');
+    if (!P._onYol || P._onYol.k !== anahtar) {   // bir kez: yalnız kırpma alanındaki, en az ~0,7 piksel uzunluğundaki çizgiler
+      const sg = P.seg, yol = new Path2D(), m = 0.7 / s, m2 = m * m;
+      for (let i = 0; i < sg.length; i += 4) {
+        const x1 = sg[i], y1 = sg[i + 1], x2 = sg[i + 2], y2 = sg[i + 3];
+        if (Math.max(x1, x2) < K.x0 || Math.min(x1, x2) > K.x1 || Math.max(y1, y2) < K.y0 || Math.min(y1, y2) > K.y1) continue;
+        if ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1) < m2) continue;
+        yol.moveTo(x1, y1); yol.lineTo(x2, y2);
+      }
+      Object.defineProperty(P, '_onYol', { value: { k: anahtar, yol }, writable: true, configurable: true, enumerable: false });
+    }
+    g.lineWidth = 1.2 / s; g.strokeStyle = '#8a93a6'; g.stroke(P._onYol.yol);
   } else if (P.img) { const im = new Image(); im.onload = () => onizlemePlanCiz(bb, obj); if (!onizlemePlanCiz._yuklendi) { onizlemePlanCiz._yuklendi = true; im.src = P.img; return; } }
   g.restore();
-  let iz = null; try { iz = planIzi(obj, kb, g, s); } catch (e) { console.warn('plan izi', e); }
-  if (iz) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.35; g.drawImage(iz.K, 0, 0); g.globalAlpha = 1; g.drawImage(iz.C, 0, 0); g.restore(); }
+  let iz = null; if (obj) try { iz = planIzi(obj, kb, g, s); } catch (e) { console.warn('plan izi', e); }
+  if (!kose) {}
+  else if (iz) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 0.35; g.drawImage(iz.K, 0, 0); g.globalAlpha = 1; g.drawImage(iz.C, 0, 0); g.restore(); }
   else {
     g.beginPath(); kose.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath();
     g.fillStyle = 'rgba(47,128,237,0.35)'; g.fill(); g.lineWidth = 4 / s; g.strokeStyle = '#2f80ed'; g.stroke();
