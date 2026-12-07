@@ -792,6 +792,7 @@ function hareketDugmeYazi() {
 }
 // Ekrana dokunulan noktadan ışın: önündeki ilk kapak/çekmeceyi aç-kapat
 const _ray = new THREE.Raycaster();
+window.__septemar = { get HAREKET() { return HAREKET; }, get model() { return model; }, hareketAcKapa: id => hareketAcKapa(id) };   // tanı için (konsoldan)
 function hareketIsin(k0) {
   const hedefler = []; k0.traverse(o => { if (o.userData && o.userData.hid && HAREKET[o.userData.hid] && !HAREKET[o.userData.hid].iptal) hedefler.push(o); });
   if (!hedefler.length) return false;
