@@ -588,6 +588,7 @@ function hareketliBul(sahne) {
     if (/KULP|HANDLE|TUTAMA|KOLU/i.test(ad) && !/PANEL|ALTI/i.test(ad)) kulplar.push(o);
     let tur = null;
     if (yataklar.has(o)) tur = 'yatak';
+    else if (/KALDIRMALI/i.test(ad)) tur = 'kaldir';
     else if (CEK_AD.test(ad) && !CEK_DIS.test(ad)) tur = 'cekmece';
     else if (KAPI_AD.test(ad) && !KAPI_DIS.test(ad)) tur = 'kapak';
     if (!tur) return;
@@ -644,6 +645,17 @@ function hareketliBul(sahne) {
   for (let i = liste.length - 1; i >= 0; i--) if (!liste[i].tur) liste.splice(i, 1);
   for (const h of liste) {
     if (h.tur === 'yatak') continue;
+    if (h.tur === 'kaldir') {   // kaldırmalı yatak: baş ucundaki yatay eksen etrafında ayak ucu yukarı kalkar
+      const bb = new THREE.Box3().setFromObject(h.node), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+      const uzun = sz.x > sz.z ? 'x' : 'z', dik = uzun === 'x' ? 'z' : 'x';
+      let isaret = null; (h.node.parent ? h.node.parent.children : []).forEach(x => { if (/KALDIRMA_EKSEN/i.test(x.name || '')) isaret = new THREE.Box3().setFromObject(x).getCenter(new THREE.Vector3()); });
+      const bas = isaret ? isaret[uzun] < c[uzun] : true;
+      const pivot = c.clone(); pivot[uzun] = bas ? bb.min[uzun] : bb.max[uzun]; pivot.y = bb.min.y;
+      const eksenV = new THREE.Vector3(); eksenV[dik] = 1;
+      const dene = c.clone().sub(pivot).applyAxisAngle(eksenV, 0.5).add(pivot);
+      Object.assign(h, { pivot: pivot.toArray(), eksenV: eksenV.toArray(), isaret: dene.y > c.y ? 1 : -1, aci: 60 });
+      continue;
+    }
     const bb = new THREE.Box3().setFromObject(h.node), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
     const pc = new THREE.Box3().setFromObject(h.node.parent || h.node).getCenter(new THREE.Vector3());
     if (h.tur === 'kapak') {
@@ -742,7 +754,9 @@ function hareketParam(h) {
   const ayar = (kabinBul(kabin.id)?.hareketli || {})[h.id] || {}, eski = HAREKET[h.id] || {};
   const P = { tur: h.tur, durum: eski.durum || 0, hedef: eski.hedef || 0, iptal: !!ayar.iptal, ust: h.ust || null };
   const surgu = h.tur === 'kapak' && (ayar.tip ? ayar.tip === 'surgu' : h.surgu);
-  if (surgu) {   // sürgü kapı: kendi düzleminde yana kayar
+  if (h.tur === 'kaldir') {
+    Object.assign(P, { tur: 'kaldir', pivot: new THREE.Vector3().fromArray(h.pivot), eksen: new THREE.Vector3().fromArray(h.eksenV), isaret: h.isaret * (ayar.tersYon ? -1 : 1), aci: THREE.MathUtils.degToRad(ayar.aci || h.aci) });
+  } else if (surgu) {   // sürgü kapı: kendi düzleminde yana kayar
     const v = new THREE.Vector3(); v[h.w] = h.surguYon * (ayar.tersYon ? -1 : 1) * h.genislik * 0.85;
     Object.assign(P, { tur: 'surgu', vektor: v });
   } else if (h.tur === 'kapak') {
@@ -767,7 +781,8 @@ function hareketUygula() {
   const M = new THREE.Matrix4(), R = new THREE.Matrix4(), T = new THREE.Matrix4();
   for (const k0 of hareketKokleri) k0.traverse(o => {
     const P = o.userData && o.userData.hid && HAREKET[o.userData.hid]; if (!P) return;
-    if (P.tur === 'kapak') { T.makeTranslation(P.pivot.x, P.pivot.y, P.pivot.z); R.makeRotationY(P.isaret * P.aci * P.durum); M.copy(T).multiply(R).multiply(T.makeTranslation(-P.pivot.x, -P.pivot.y, -P.pivot.z)); }
+    if (P.tur === 'kaldir') { T.makeTranslation(P.pivot.x, P.pivot.y, P.pivot.z); R.makeRotationAxis(P.eksen, P.isaret * P.aci * P.durum); M.copy(T).multiply(R).multiply(T.makeTranslation(-P.pivot.x, -P.pivot.y, -P.pivot.z)); }
+    else if (P.tur === 'kapak') { T.makeTranslation(P.pivot.x, P.pivot.y, P.pivot.z); R.makeRotationY(P.isaret * P.aci * P.durum); M.copy(T).multiply(R).multiply(T.makeTranslation(-P.pivot.x, -P.pivot.y, -P.pivot.z)); }
     else M.makeTranslation(P.vektor.x * P.durum, P.vektor.y * P.durum, P.vektor.z * P.durum);
     const U = P.ust && HAREKET[P.ust];   // yatağın içindeki çekmece: yatak kayınca onunla gider
     if (U && U.vektor) M.premultiply(T.makeTranslation(U.vektor.x * U.durum, U.vektor.y * U.durum, U.vektor.z * U.durum));
@@ -1809,7 +1824,7 @@ function hareketPanelKur() {
   hareketListe.forEach(h => {
     const ayar = (kb && kb.hareketli && kb.hareketli[h.id]) || {};
     const d = document.createElement('div'); d.className = 'hSatir' + (ayar.iptal ? ' iptal' : '');
-    d.innerHTML = `<div class="ad" title="${h.id}">${hareketKisaAd(h.id)}<small>${h.tur === 'yatak' ? 'sürgülü yatak · ' + Math.round(h.mesafe * 1000) + ' mm' : HAREKET[h.id] && HAREKET[h.id].tur === 'surgu' ? 'sürgü kapı' : h.tur === 'kapak' ? 'kapak' + (h.menteseBulundu ? '' : ' · menteşe bulunamadı') : 'çekmece'}</small></div>
+    d.innerHTML = `<div class="ad" title="${h.id}">${hareketKisaAd(h.id)}<small>${h.tur === 'yatak' ? 'sürgülü yatak · ' + Math.round(h.mesafe * 1000) + ' mm' : h.tur === 'kaldir' ? 'kaldırmalı yatak · ' + h.aci + '°' : HAREKET[h.id] && HAREKET[h.id].tur === 'surgu' ? 'sürgü kapı' : h.tur === 'kapak' ? 'kapak' + (h.menteseBulundu ? '' : ' · menteşe bulunamadı') : 'çekmece'}</small></div>
       <div class="dg"><button class="kucuk" data-i="ac">Aç/Kapat</button>${h.tur === 'kapak' ? '<button class="kucuk ikincil" data-i="tip">' + (HAREKET[h.id] && HAREKET[h.id].tur === 'surgu' ? 'Menteşeli yap' : 'Sürgü yap') + '</button>' : ''}${h.tur === 'kapak' && !(HAREKET[h.id] && HAREKET[h.id].tur === 'surgu') ? '<button class="kucuk ikincil" data-i="tersTaraf">Menteşe ⇄</button>' : ''}<button class="kucuk ikincil" data-i="tersYon">Yön ⇅</button><button class="kucuk ikincil" data-i="iptal">${ayar.iptal ? 'Etkinleştir' : 'Devre dışı'}</button></div>`;
     d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
       const i = b.dataset.i;
