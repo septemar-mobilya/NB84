@@ -475,14 +475,33 @@ function cakisanYuzeyleriDuzelt(sahne) {
       n.subVectors(B, A).cross(C.sub(A)); const v = n[ax]; isaret[t / 3] = v > 0 ? 1 : v < 0 ? -1 : 0; if (v > 0) art++; else if (v < 0) eks++;
     }
     const top = art + eks || 1, yon = art / top > 0.95 ? 1 : eks / top > 0.95 ? -1 : 0;
-    if (!gruplar.has(key)) gruplar.set(key, []); gruplar.get(key).push({ o, yon, isaret });
+    if (!gruplar.has(key)) gruplar.set(key, []); gruplar.get(key).push({ o, yon, isaret, ax, kutu: b.clone() });
   });
   const tekYuz = new Map(), tekYuzMat = m => { if (!tekYuz.has(m)) { const k = m.clone(); k.side = THREE.FrontSide; tekYuz.set(m, k); } return tekYuz.get(m); };
   let duzelen = 0;
   // Tek yöne bakan kaplama levhaları (kapı/panel kaplamaları) arkalarındaki gövde yüzeyine 0–1,5 mm yakın durur:
   // çizimde her zaman öne çıksınlar (konumları değişmez)
   const one = new Map(), oneMat = m => { if (!one.has(m)) { const k = m.clone(); k.polygonOffset = true; k.polygonOffsetFactor = -1; k.polygonOffsetUnits = -4; one.set(m, k); } return one.get(m); };
-  for (const g of gruplar.values()) for (const e of g) if (e.yon) e.o.material = oneMat(e.o.material);
+  // Öne çekme yalnızca gerçek kaplamaya: hemen arkasında (≤2,5 mm) bir gövde yüzeyi olan ve önünde (2–50 mm) başka bir
+  // yüzey bulunmayan levhaya. Önü kapalı bir levha (kapak arkalığının arkasındaki yüz, panelin arka yüzü) öne çekilirse
+  // eğik bakışta öndeki yüzeyin içinden görünür (çizgili turuncu-beyaz lekeler).
+  const tumKutular = []; sahne.traverse(o => { if (o.isMesh) tumKutular.push({ o, k: new THREE.Box3().setFromObject(o) }); });
+  const ortusme = (k1, k2, ax) => { let oran = 1; for (const e of ['x', 'y', 'z']) { if (e === ax) continue; const l = Math.min(k1.max[e], k2.max[e]) - Math.max(k1.min[e], k2.min[e]), t = k1.max[e] - k1.min[e]; if (l <= 0) return 0; oran *= t > 0 ? Math.min(1, l / t) : 1; } return oran; };
+  const kaplamaMi = e => {
+    const d = (e.kutu.min[e.ax] + e.kutu.max[e.ax]) / 2, y = e.yon; let arka = false;
+    for (const { o, k } of tumKutular) {
+      if (o === e.o) continue;
+      const lo = k.min[e.ax], hi = k.max[e.ax];
+      // önünde: levhanın baktığı tarafta 2–50 mm içinde başlayan bir yüzey
+      const onde = y > 0 ? (hi > d + 0.002 && lo < d + 0.05) : (lo < d - 0.002 && hi > d - 0.05);
+      if (onde && ortusme(e.kutu, k, e.ax) > 0.5) return false;
+      // arkasında: levhaya 0–2,5 mm yakın bir gövde
+      const arkaMesafe = y > 0 ? d - hi : lo - d;
+      if (!arka && arkaMesafe > -0.0005 && arkaMesafe < 0.0025 && (hi - lo) > 0.0005 && ortusme(e.kutu, k, e.ax) > 0.5) arka = true;
+    }
+    return arka;
+  };
+  for (const g of gruplar.values()) for (const e of g) if (e.yon && kaplamaMi(e)) { e.o.material = oneMat(e.o.material); }
   for (const g of gruplar.values()) {
     if (g.length < 2) continue;
     const yonler = new Set(g.filter(e => e.yon).map(e => e.yon)); if (!yonler.size) continue;
