@@ -610,6 +610,7 @@ function hareketliBul(sahne) {
     let tur = null;
     if (yataklar.has(o)) tur = 'yatak';
     else if (/KALDIRMALI/i.test(ad)) tur = 'kaldir';
+    else if (/ASANS[ÖO]R/i.test(ad)) tur = 'asansor';   // TV asansörü vb.: dikey kalkar (mesafe GLB'de extras.asansorMm)
     else if (CEK_AD.test(ad) && !CEK_DIS.test(ad)) tur = 'cekmece';
     else if (KAPI_AD.test(ad) && !KAPI_DIS.test(ad)) tur = 'kapak';
     if (!tur) return;
@@ -666,6 +667,7 @@ function hareketliBul(sahne) {
   for (let i = liste.length - 1; i >= 0; i--) if (!liste[i].tur) liste.splice(i, 1);
   for (const h of liste) {
     if (h.tur === 'yatak') continue;
+    if (h.tur === 'asansor') { h.mesafe = ((h.node.userData && h.node.userData.asansorMm) || 700) / 1000; continue; }
     if (h.tur === 'kaldir') {   // kaldırmalı yatak: baş ucundaki yatay eksen etrafında ayak ucu yukarı kalkar
       const bb = new THREE.Box3().setFromObject(h.node), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
       const uzun = sz.x > sz.z ? 'x' : 'z', dik = uzun === 'x' ? 'z' : 'x';
@@ -777,6 +779,8 @@ function hareketParam(h) {
   const surgu = h.tur === 'kapak' && (ayar.tip ? ayar.tip === 'surgu' : h.surgu);
   if (h.tur === 'kaldir') {
     Object.assign(P, { tur: 'kaldir', pivot: new THREE.Vector3().fromArray(h.pivot), eksen: new THREE.Vector3().fromArray(h.eksenV), isaret: h.isaret * (ayar.tersYon ? -1 : 1), aci: THREE.MathUtils.degToRad(ayar.aci || h.aci) });
+  } else if (h.tur === 'asansor') {   // yukarı kalkar, sabit ve yavaş hızla
+    Object.assign(P, { tur: 'asansor', vektor: new THREE.Vector3(0, h.mesafe * (ayar.tersYon ? -1 : 1), 0), hiz: 0.12 / Math.max(0.05, h.mesafe) });
   } else if (surgu) {   // sürgü kapı: kendi düzleminde yana kayar
     const v = new THREE.Vector3(); v[h.w] = h.surguYon * (ayar.tersYon ? -1 : 1) * h.genislik * 0.85;
     Object.assign(P, { tur: 'surgu', vektor: v });
@@ -816,6 +820,7 @@ function hareketAdim() {   // her karede çağrılır: açılıp kapanma animasy
   let degisti = false;
   for (const id in HAREKET) {
     const P = HAREKET[id], fark = P.hedef - P.durum;
+    if (P.hiz && Math.abs(fark) > 0.001) { P.durum += Math.sign(fark) * Math.min(Math.abs(fark), dt * P.hiz); degisti = true; continue; }
     if (Math.abs(fark) > 0.001) { P.durum += fark * Math.min(1, dt * 4.5); if (Math.abs(P.hedef - P.durum) < 0.003) P.durum = P.hedef; degisti = true; }
   }
   if (degisti) hareketUygula();
@@ -1845,7 +1850,7 @@ function hareketPanelKur() {
   hareketListe.forEach(h => {
     const ayar = (kb && kb.hareketli && kb.hareketli[h.id]) || {};
     const d = document.createElement('div'); d.className = 'hSatir' + (ayar.iptal ? ' iptal' : '');
-    d.innerHTML = `<div class="ad" title="${h.id}">${hareketKisaAd(h.id)}<small>${h.tur === 'yatak' ? 'sürgülü yatak · ' + Math.round(h.mesafe * 1000) + ' mm' : h.tur === 'kaldir' ? 'kaldırmalı yatak · ' + h.aci + '°' : HAREKET[h.id] && HAREKET[h.id].tur === 'surgu' ? 'sürgü kapı' : h.tur === 'kapak' ? 'kapak' + (h.menteseBulundu ? '' : ' · menteşe bulunamadı') : 'çekmece'}</small></div>
+    d.innerHTML = `<div class="ad" title="${h.id}">${hareketKisaAd(h.id)}<small>${h.tur === 'yatak' ? 'sürgülü yatak · ' + Math.round(h.mesafe * 1000) + ' mm' : h.tur === 'asansor' ? 'TV asansörü · ' + Math.round(h.mesafe * 1000) + ' mm' : h.tur === 'kaldir' ? 'kaldırmalı yatak · ' + h.aci + '°' : HAREKET[h.id] && HAREKET[h.id].tur === 'surgu' ? 'sürgü kapı' : h.tur === 'kapak' ? 'kapak' + (h.menteseBulundu ? '' : ' · menteşe bulunamadı') : 'çekmece'}</small></div>
       <div class="dg"><button class="kucuk" data-i="ac">Aç/Kapat</button>${h.tur === 'kapak' ? '<button class="kucuk ikincil" data-i="tip">' + (HAREKET[h.id] && HAREKET[h.id].tur === 'surgu' ? 'Menteşeli yap' : 'Sürgü yap') + '</button>' : ''}${h.tur === 'kapak' && !(HAREKET[h.id] && HAREKET[h.id].tur === 'surgu') ? '<button class="kucuk ikincil" data-i="tersTaraf">Menteşe ⇄</button>' : ''}<button class="kucuk ikincil" data-i="tersYon">Yön ⇅</button><button class="kucuk ikincil" data-i="iptal">${ayar.iptal ? 'Etkinleştir' : 'Devre dışı'}</button></div>`;
     d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
       const i = b.dataset.i;
