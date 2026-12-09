@@ -525,6 +525,8 @@ function modeliHafiflet(sahne, hareketliler = []) {
   // Çok ağır modellerde (3 milyon üçgenden fazla) aşırı ayrıntılı parçaları (kol, kilit, barel…) incelt: telefon belleği yetsin
   let topUcgen = 0; sahne.traverse(o => { if (o.isMesh) topUcgen += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
   const agir = topUcgen > 3e6; let inceltilen = 0, ucgenOnce = 0, ucgenSonra = 0;
+  // Aynalanmış (negatif ölçekli) parça geometriye işlenince üçgen yönü ters döner: çift yüzlü malzemede iç yüz karanlık görünür → sırayı düzelt
+  const aynaSar = (g, M) => { if (M.determinant() >= 0 || !g.index) return; const ix = g.index.array; for (let t = 0; t < ix.length; t += 3) { const k = ix[t + 1]; ix[t + 1] = ix[t + 2]; ix[t + 2] = k; } g.index.needsUpdate = true; };
   const f32 = (a, n, k) => { const out = new Float32Array(n * k); if (a) for (let i = 0; i < n; i++) { out[i * k] = a.getX(i); if (k > 1) out[i * k + 1] = a.getY(i); if (k > 2) out[i * k + 2] = a.getZ(i); } return new THREE.BufferAttribute(out, k); };
   sahne.traverse(o => {
     if (!o.isMesh) return; once++;
@@ -541,7 +543,7 @@ function modeliHafiflet(sahne, hareketliler = []) {
       g.setIndex(new THREE.BufferAttribute(r.I, 1)); inceltilen++; ucgenOnce += uc; ucgenSonra += r.I.length / 3;
       if (!g.attributes.normal) g.computeVertexNormals();
       o.geometry = new THREE.BufferGeometry(); g0.dispose();   // asıl geometrinin belleği boşalsın
-      g.applyMatrix4(o.matrixWorld);
+      g.applyMatrix4(o.matrixWorld); aynaSar(g, o.matrixWorld);
       const h = hangiHareketli(o), hedefMap = h ? hGruplar.get(h.id) : gruplar;
       const m = o.material; if (!hedefMap.has(m.uuid)) hedefMap.set(m.uuid, { m, gs: [] }); hedefMap.get(m.uuid).gs.push(g);
       return;
@@ -553,7 +555,7 @@ function modeliHafiflet(sahne, hareketliler = []) {
     else { const ix = new Uint32Array(n); for (let i = 0; i < n; i++) ix[i] = i; g.setIndex(new THREE.BufferAttribute(ix, 1)); }
     if (!g.attributes.normal) g.computeVertexNormals();
     if (agir) { o.geometry = new THREE.BufferGeometry(); g0.dispose(); }
-    g.applyMatrix4(o.matrixWorld);
+    g.applyMatrix4(o.matrixWorld); aynaSar(g, o.matrixWorld);
     const h = hangiHareketli(o), hedefMap = h ? hGruplar.get(h.id) : gruplar;
     const m = o.material; if (!hedefMap.has(m.uuid)) hedefMap.set(m.uuid, { m, gs: [] }); hedefMap.get(m.uuid).gs.push(g);
   });
