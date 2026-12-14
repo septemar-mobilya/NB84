@@ -224,6 +224,14 @@
 
 <!-- ================= PLAN DÜZENLEYİCİ ================= -->
 <div id="editor">
+  <div id="tekneSecim" style="display:none;position:fixed;inset:0;z-index:50;background:rgba(6,12,24,.92);align-items:center;justify-content:center;padding:20px">
+    <div class="kart" style="width:min(420px,100%);gap:10px">
+      <h2 style="margin:0">Tekne seçin</h2>
+      <div class="not">Düzenlemek istediğiniz teknenin kodunu seçin.</div>
+      <div id="tekneSecimListe" style="display:flex;flex-direction:column;gap:8px"></div>
+      <button class="ikincil" id="tekneSecimYeni">+ Yeni tekne</button>
+    </div>
+  </div>
   <div id="panel">
     <div id="edMarka"></div>
     <div class="sira" style="justify-content:space-between"><b>PLAN VE QR</b><button class="kucuk ikincil" id="edKapat">✕ Kapat</button></div>
@@ -1940,7 +1948,17 @@ let planImg = null, vek = null, hoverSnap = null, gz = { z: 1, ox: 0, oy: 0 }, m
 let edKabinId = VERI.kabinler[0]?.id || null;
 const edModeller = {}, sahneOnbellek = {};   // kabin id → {ust: canvas, minX, minZ, mmpp, durum}
 
-$('editorAc').onclick = () => { $('giris').style.display = 'none'; $('editor').style.display = 'block'; edBaslat(); if (!(VERI.katlar || []).some(k => k.plan) && !VERI.plan && VERI.yayinAdresi && location.href.split('?')[0] !== VERI.yayinAdresi.split('?')[0]) veriAl(true); };
+function tekneSecimAc() {
+  const L = $('tekneSecimListe'); L.innerHTML = '';
+  Object.entries(TUM.tekneler).forEach(([kod, t]) => {
+    const b = document.createElement('button'); b.style.cssText = 'text-align:left;font-size:17px;padding:12px 14px';
+    b.innerHTML = `<b>${kod}</b><span style="opacity:.7;font-size:13px;margin-left:8px">${t.katlar.length} kat · ${t.kabinler.length} kabin · ${t.qrlar.length} QR</span>`;
+    b.onclick = () => { $('tekneSecim').style.display = 'none'; tekneSec(kod); }; L.appendChild(b);
+  });
+  $('tekneSecim').style.display = 'flex';
+}
+$('tekneSecimYeni').onclick = () => { $('tekneSecim').style.display = 'none'; $('tekneEkle').click(); if (!$('edTekne').value) tekneSecimAc(); };
+$('editorAc').onclick = () => { $('giris').style.display = 'none'; $('editor').style.display = 'block'; tekneSecimAc(); edBaslat(); if (!(VERI.katlar || []).some(k => k.plan) && !VERI.plan && VERI.yayinAdresi && location.href.split('?')[0] !== VERI.yayinAdresi.split('?')[0]) veriAl(true); };
 $('edKapat').onclick = () => { $('editor').style.display = 'none'; $('giris').style.display = 'flex'; };
 
 function edMesaj(t) { $('edMesaj').textContent = t; }
@@ -1972,7 +1990,7 @@ $('katSil').onclick = () => {
 };
 function tekneSecimKur() {
   const s = $('edTekne'); s.innerHTML = '';
-  Object.entries(TUM.tekneler).forEach(([kod, t]) => { const o = document.createElement('option'); o.value = kod; o.textContent = `${kod} · ${t.kabinler.length} kabin · ${t.qrlar.length} QR`; s.appendChild(o); });
+  Object.entries(TUM.tekneler).forEach(([kod, t]) => { const o = document.createElement('option'); o.value = kod; o.textContent = kod; s.appendChild(o); });
   s.value = aktifTekne; $('tekneSil').disabled = Object.keys(TUM.tekneler).length < 2;
 }
 function tekneSec(kod) {
