@@ -1958,7 +1958,7 @@ function tekneSecimAc() {
   $('tekneSecim').style.display = 'flex';
 }
 $('tekneSecimYeni').onclick = () => { $('tekneSecim').style.display = 'none'; $('tekneEkle').click(); if (!$('edTekne').value) tekneSecimAc(); };
-$('editorAc').onclick = () => { $('giris').style.display = 'none'; $('editor').style.display = 'block'; tekneSecimAc(); edBaslat(); if (!(VERI.katlar || []).some(k => k.plan) && !VERI.plan && VERI.yayinAdresi && location.href.split('?')[0] !== VERI.yayinAdresi.split('?')[0]) veriAl(true); };
+$('editorAc').onclick = () => { $('giris').style.display = 'none'; $('editor').style.display = 'block'; tekneSecimAc(); if (!(VERI.katlar || []).some(k => k.plan) && !VERI.plan && VERI.yayinAdresi && location.href.split('?')[0] !== VERI.yayinAdresi.split('?')[0]) veriAl(true); };
 $('edKapat').onclick = () => { $('editor').style.display = 'none'; $('giris').style.display = 'flex'; };
 
 function edMesaj(t) { $('edMesaj').textContent = t; }
