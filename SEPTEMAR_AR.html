@@ -687,10 +687,15 @@ function hareketliBul(sahne) {
     const sz = bb.getSize(new THREE.Vector3());
     if (tur === 'kapak' && (Math.min(sz.x, sz.z) > 0.2 || Math.max(sz.x, sz.z) < 0.2 || sz.y < 0.2)) return;   // kapak gibi ince ve büyük olmalı
     if (tur === 'kapak') {   // içinde yan yana iki (veya daha çok) ayrı kapak varsa grup değil, kapaklar tek tek açılır
-      const alt = []; o.traverse(x => { if (x === o || x.isMesh || !KAPI_AD.test(x.name || '') || KAPI_DIS.test(x.name || '')) return;
+      // yalnızca aynı düzlemde YAN YANA duran kapaklar sayılır (ön/arka kaplama katmanları değil)
+      const w = sz.x > sz.z ? 'x' : 'z', n = w === 'x' ? 'z' : 'x', alt = [];
+      o.traverse(x => { if (x === o || x.isMesh || !KAPI_AD.test(x.name || '') || KAPI_DIS.test(x.name || '')) return;
         const b = new THREE.Box3().setFromObject(x); if (b.isEmpty()) return; const z = b.getSize(new THREE.Vector3());
-        if (Math.min(z.x, z.z) > 0.2 || Math.max(z.x, z.z) < 0.15 || z.y < 0.2) return; if (!alt.some(a => a.intersectsBox(b.clone().expandByScalar(-0.01)))) alt.push(b); });
-      if (alt.length >= 2) return;
+        if (z[n] > 0.2 || z[w] < 0.15 || z.y < sz.y * 0.6) return;
+        if (alt.some(a => Math.min(a.max[w], b.max[w]) - Math.max(a.min[w], b.min[w]) > 0.01)) return;   // genişlikte örtüşen: katman/alt parça
+        alt.push(b); });
+      if (alt.length >= 2 && alt.reduce((t, b) => t + b.max[w] - b.min[w], 0) > sz[w] * 0.7 &&
+          alt.every(a => alt.every(b => Math.min(a.max[n], b.max[n]) - Math.max(a.min[n], b.min[n]) > -0.005))) return;
     }
     if (tur === 'cekmece' && (sz.y > 0.6 || Math.max(sz.x, sz.z) < 0.15)) return;
     secili.add(o); liste.push({ node: o, id: ad + '#' + sayac[ad], tur, bb, yatakUstNode: yatakUst });
