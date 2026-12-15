@@ -170,6 +170,7 @@
 
   <div class="kart">
     <div id="cihazDurum" class="durum">Cihaz kontrol ediliyor…</div>
+    <a id="chromeAc" href="#" style="display:none;margin:8px 0;padding:14px;border-radius:10px;background:#1a73e8;color:#fff;text-align:center;font-weight:700;text-decoration:none">Chrome'da aç — AR için gerekli</a>
     <button id="iosAr" style="display:none" disabled>AR'da Aç — kabinde gez (iPhone)</button>
     <div id="iosDurum" class="not" style="display:none"></div>
     <button id="arBaslat" disabled>AR'ı Başlat</button>
@@ -1809,7 +1810,17 @@ let xrVar = false;
   durum($('cihazDurum'), xrVar ? `Tam AR (${IOS ? 'Apple ARKit' : 'Google ARCore'}): QR okununca kabin sabitlenir, içinde gezilir.` : 'Uygulamanın kendi AR takibi kullanılacak: QR bir kez okunur, kabin sabitlenir, içinde gezilir.', 'ok');
   if (!xrVar) slamYukle().catch(() => {});   // motoru önceden indir
   if (xrZamanAsimi) durum($('cihazDurum'), 'Bu telefonda Google AR servisi cevap vermedi (Play Store\'dan "Google Play Services for AR" güncellenebilir). Uygulamanın kendi takip modu kullanılacak.', 'uyari');
-  if (TARAYICI === 'Samsung Internet') durum($('cihazDurum'), 'Sayfa Samsung Internet\'te açıldı. AR için Chrome gerekiyor: sağ alttaki menüden "Diğer tarayıcıda aç" → Chrome seçin.', 'uyari');
+  // Android'de Chrome dışı tarayıcı (Samsung Internet, QR uygulamalarının iç tarayıcısı vb.): Google ARCore yalnız Chrome'da çalışır.
+  // Sayfayı aynı adresle Chrome'da açar; Chrome yoksa aynı sayfaya geri döner (döngü olmaz). iPhone'u etkilemez.
+  if (/Android/i.test(navigator.userAgent) && TARAYICI !== 'Chrome' && (TARAYICI === 'Samsung Internet' || !xrVar)) {
+    const u = new URL(location.href), chromeYok = u.searchParams.has('chromeYok');
+    const geri = new URL(location.href); geri.searchParams.set('chromeYok', '1');
+    const niyet = `intent://${location.host}${location.pathname}${location.search}${location.hash}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(geri.href)};end`;
+    const btn = $('chromeAc'); btn.href = niyet; btn.style.display = chromeYok ? 'none' : 'block';
+    durum($('cihazDurum'), chromeYok ? 'Bu telefonda Chrome bulunamadı. Tam AR için Play Store\'dan Chrome\'u kurup QR\'ı yeniden okutun; şimdilik basit kamera görünümü kullanılacak.' : 'Sayfa ' + (TARAYICI === 'Samsung Internet' ? 'Samsung Internet' : 'bu tarayıcı') + '\'de açıldı. Kabinin yerine oturması için Chrome gerekiyor — aşağıdaki mavi düğmeye basın.', 'uyari');
+    let denendi = false; try { denendi = sessionStorage.getItem('chromeDenendi') === '1'; sessionStorage.setItem('chromeDenendi', '1'); } catch (e) {}
+    if (!chromeYok && !denendi) setTimeout(() => { location.href = niyet; }, 400);   // bir kez kendiliğinden dene
+  }
 })();
 $('arBaslat').onclick = async () => {
   onizlemeKapat();
