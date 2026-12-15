@@ -775,7 +775,10 @@ function hareketliBul(sahne) {
   const kasaKutular = []; sahne.traverse(o => { if (o.isMesh && o.visible && !hareketliIc.has(o)) kasaKutular.push(new THREE.Box3().setFromObject(o)); });
   for (const h of liste) {
     if (h.tur !== 'kapak') continue;
-    const mn = new THREE.Vector3().fromArray(h.mn), mx = new THREE.Vector3().fromArray(h.mx), { n, w } = h, boy = mx.y - mn.y, gen = mx[w] - mn[w], orta = (mn[w] + mx[w]) / 2;
+    // grup ray/donanım da içeriyorsa ölçü yalnız kanattan alınır
+    let kanat = null; h.node.traverse(x => { if (!kanat && x !== h.node && /^KANAT(_+\d+)?$/i.test(x.name || '')) kanat = x; });
+    const kb = kanat ? new THREE.Box3().setFromObject(kanat) : null;
+    const mn = kb ? kb.min : new THREE.Vector3().fromArray(h.mn), mx = kb ? kb.max : new THREE.Vector3().fromArray(h.mx), { n, w } = h, boy = mx.y - mn.y, gen = mx[w] - mn[w], orta = (mn[w] + mx[w]) / 2;
     h.surguMesafe = {};
     for (const yon of [1, -1]) {
       let yuz = null;
