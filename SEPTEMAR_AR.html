@@ -31,6 +31,14 @@
   #giris h1 { margin:6px 0 0; font-size:22px; letter-spacing:.5px; }
   #giris h1 small { display:block; font-size:13px; font-weight:400; opacity:.7; letter-spacing:0; }
   #onizleme3d { position:relative; height:260px; border-radius:12px; overflow:hidden; background:radial-gradient(ellipse at 50% 40%, #2a4466 0%, #0b1626 75%); touch-action:none; }
+  /* düzenleyicideki 3B önizleme penceresi (?onizle=1): yalnız 3B görünüm */
+  body.onizleMod { margin:0; padding:0; overflow:hidden; background:#0b1626; }
+  body.onizleMod #markaBaslik, body.onizleMod #giris .kart:not(:first-of-type) { display:none !important; }
+  body.onizleMod #onizleme3d { position:fixed; inset:0; height:auto; border-radius:0; z-index:50; }
+  #edOnizKap { display:none; position:relative; height:320px; border-radius:10px; overflow:hidden; background:#0b1626; margin-top:6px; }
+  #edOnizKap.buyuk { position:fixed; inset:3vh 3vw; height:auto; z-index:9999; box-shadow:0 10px 50px rgba(0,0,0,.6); }
+  #edOnizKap iframe { width:100%; height:100%; border:0; display:block; }
+  #edOnizKap .ust { position:absolute; top:6px; right:6px; display:flex; gap:6px; z-index:2; }
   #onizleme3d canvas { display:block; width:100% !important; height:100% !important; }
   #onizlemeYazi { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:14px; opacity:.75; pointer-events:none; }
   .dokunUyari { border:1.5px solid rgba(255,255,255,.55); border-radius:8px; padding:8px 4px; text-align:center; font-weight:700; letter-spacing:-0.2px; white-space:nowrap; font-size:clamp(7px, 2.3vw, 13px); overflow:hidden; }
@@ -276,6 +284,8 @@
       <input type="file" id="edGlbSec" accept=".glb,.gltf" multiple style="display:none">
       <div class="sira"><button class="kucuk ikincil" id="edGlbBtn">GLB dosyalarını seç (bilgisayardan)</button></div>
       <div id="edModelDurum" class="durum">—</div>
+      <div class="sira"><button class="kucuk ikincil" id="edOnizBtn">3B önizleme</button></div>
+      <div id="edOnizKap"><div class="ust"><button class="kucuk ikincil" id="edOnizYenile" title="Yenile">⟳</button><button class="kucuk ikincil" id="edOnizBuyut" title="Büyüt / küçült">⛶</button><button class="kucuk ikincil" id="edOnizKapat" title="Kapat">✕</button></div><iframe id="edOnizFrame" title="3B önizleme"></iframe></div>
       <div class="not"><b>Referans:</b> modelin üstten görünüşü planın üzerine çizilir. "2 nokta ile eşle"ye basın; önce modelde bir köşeye, sonra plandaki aynı köşeye tıklayın; aynısını ikinci (uzak) bir köşe için yapın.</div>
       <div class="sira">
         <button class="kucuk" id="eslestirBtn">2 nokta ile eşle</button>
@@ -370,6 +380,8 @@ if (!veriDolu(VERI) && location.hostname.endsWith('github.io')) {
     }
   } catch (e) { console.warn('önceki sürümden veri alınamadı', e); }
 }
+const ONIZLE = new URLSearchParams(location.search).has('onizle');
+if (ONIZLE) { document.body.classList.add('onizleMod'); try { if (parent !== window && parent.__septemarOnizVeri) VERI = JSON.parse(JSON.stringify(parent.__septemarOnizVeri)); } catch (e) {} }
 let TUM = tumHazirla(VERI), aktifTekne = baslangicTeknesi(TUM);
 VERI = TUM.tekneler[aktifTekne];
 /* ---- Katlar (LD, MD, UD…): her katın kendi planı; kabinler bir kata ait, QR'lar kabinlerinin katında ---- */
@@ -405,6 +417,7 @@ const blobModeller = {};   // bilgisayardan seçilen GLB'ler: ad → blob url
 const modelSurum = ad => { const v = typeof VERI !== 'undefined' && VERI.modelSurum && VERI.modelSurum[ad]; return v ? '?s=' + encodeURIComponent(v) : ''; };
 const modelUrl = ad => {
   if (blobModeller[ad]) return blobModeller[ad];
+  try { if (ONIZLE && parent.__septemarOnizBlob && parent.__septemarOnizBlob[ad]) return parent.__septemarOnizBlob[ad]; } catch (e) {}
   if (location.protocol === 'file:') {
     const yayin = (typeof VERI !== 'undefined' && VERI.yayinAdresi) || 'https://septemar-mobilya.github.io/NB84/SEPTEMAR_AR.html';
     return new URL(encodeURI(ad) + modelSurum(ad), yayin).href;
@@ -2238,6 +2251,7 @@ function kabinListesi() {
   s.value = edKabinId || ''; kabinBilgi();
 }
 function kabinBilgi() {
+  try { if (kabinBilgi._son !== edKabinId) { kabinBilgi._son = edKabinId; edOnizYukle(); } } catch (e) {}
   const k = kabinBul(edKabinId); const m = k && edModeller[k.id];
   if (!k) { durum($('edModelDurum'), 'Kabin yok'); $('edDoseme').value = ''; return; }
   $('edDoseme').value = k.dosemeMm != null ? Math.round(k.dosemeMm) : ''; $('edKesit').value = k.kesitMm ?? 1100; $('edYukari').value = k.yukari || 'oto';
@@ -2245,6 +2259,20 @@ function kabinBilgi() {
   else durum($('edModelDurum'), m.durum, m.ust ? 'ok' : 'hata');
 }
 $('edKabin').onchange = () => { edKabinId = $('edKabin').value; kabinBilgi(); ciz(); };
+/* 3B önizleme: müşterinin göreceği görüntüleyici (kaplama, kapı/çekmece hareketleri dahil) düzenleyicideki güncel veriyle küçük pencerede açılır */
+function edOnizYukle() {
+  if ($('edOnizKap').style.display !== 'block') return;
+  const k = kabinBulT(edKabinId); if (!k) { $('edOnizFrame').removeAttribute('src'); return; }
+  window.__septemarOnizVeri = { tekneler: TUM.tekneler, varsayilan: TUM.varsayilan }; window.__septemarOnizBlob = blobModeller;
+  $('edOnizFrame').src = location.pathname + '?onizle=1&t=' + encodeURIComponent(aktifTekne) + '&k=' + encodeURIComponent(k.id) + '&_=' + Date.now();
+}
+function kabinBulT(id) { return (VERI.kabinler || []).find(k => k.id === id); }
+$('edOnizBtn').onclick = () => { const ac = $('edOnizKap').style.display !== 'block'; $('edOnizKap').style.display = ac ? 'block' : 'none'; $('edOnizBtn').textContent = ac ? '3B önizlemeyi kapat' : '3B önizleme'; if (ac) edOnizYukle(); else { $('edOnizFrame').removeAttribute('src'); $('edOnizKap').classList.remove('buyuk'); } };
+$('edOnizKapat').onclick = () => $('edOnizBtn').click();
+$('edOnizYenile').onclick = edOnizYukle;
+$('edOnizBuyut').onclick = () => $('edOnizKap').classList.toggle('buyuk');
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('edOnizKap').classList.remove('buyuk'); });
+
 $('edDoseme').onchange = () => { const k = kabinBul(edKabinId); if (k) { k.dosemeMm = +$('edDoseme').value; qrListesi(); delete edModeller[k.id]; edModelHazirla(k); } };
 $('edDigerleri').onchange = ciz;
 $('kabinEkle').onclick = () => {
