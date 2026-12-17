@@ -540,7 +540,7 @@ function saydamKurallari(sahne, kurallar) {
       if (!o.isMesh || Array.isArray(o.material)) return;
       let uy = re.test(o.name || ''); if (!uy) o.traverseAncestors(a => { if (re.test(a.name || '')) uy = true; }); if (!uy) return;
       let m = kopya.get(o.material);
-      if (!m) { m = o.material.clone(); m.transparent = true; m.opacity = op; m.depthWrite = false; m.name = (o.material.name || '') + '_SAYDAM'; kopya.set(o.material, m); }
+      if (!m) { m = o.material.clone(); m.transparent = true; m.opacity = op; m.depthWrite = false; m.side = THREE.FrontSide; /* çift yüz ve kalın camın iki yüzü üst üste binip opaklaştırmasın */ m.name = (o.material.name || '') + '_SAYDAM'; kopya.set(o.material, m); }
       o.material = m;
     });
   }
