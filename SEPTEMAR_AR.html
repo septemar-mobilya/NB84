@@ -33,7 +33,7 @@
   #onizleme3d { position:relative; height:260px; border-radius:12px; overflow:hidden; background:radial-gradient(ellipse at 50% 40%, #2a4466 0%, #0b1626 75%); touch-action:none; }
   /* düzenleyicideki 3B önizleme penceresi (?onizle=1): yalnız 3B görünüm */
   body.onizleMod { margin:0; padding:0; overflow:hidden; background:#0b1626; }
-  body.onizleMod #markaBaslik, body.onizleMod #giris .kart:not(:first-of-type) { display:none !important; }
+  body.onizleMod #markaBaslik, body.onizleMod #giris > .kart:not(.onizKart) { display:none !important; }
   body.onizleMod #onizleme3d { position:fixed; inset:0; height:auto; border-radius:0; z-index:50; }
   #edOnizKap { display:none; position:relative; height:320px; border-radius:10px; overflow:hidden; background:#0b1626; margin-top:6px; }
   #edOnizKap.buyuk { position:fixed; inset:3vh 3vw; height:auto; z-index:9999; box-shadow:0 10px 50px rgba(0,0,0,.6); }
@@ -381,7 +381,7 @@ if (!veriDolu(VERI) && location.hostname.endsWith('github.io')) {
   } catch (e) { console.warn('önceki sürümden veri alınamadı', e); }
 }
 const ONIZLE = new URLSearchParams(location.search).has('onizle');
-if (ONIZLE) { document.body.classList.add('onizleMod'); try { if (parent !== window && parent.__septemarOnizVeri) VERI = JSON.parse(JSON.stringify(parent.__septemarOnizVeri)); } catch (e) {} }
+if (ONIZLE) { document.body.classList.add('onizleMod'); $('onizleme3d').closest('.kart').classList.add('onizKart'); try { if (parent !== window && parent.__septemarOnizVeri) VERI = JSON.parse(JSON.stringify(parent.__septemarOnizVeri)); } catch (e) {} }
 let TUM = tumHazirla(VERI), aktifTekne = baslangicTeknesi(TUM);
 VERI = TUM.tekneler[aktifTekne];
 /* ---- Katlar (LD, MD, UD…): her katın kendi planı; kabinler bir kata ait, QR'lar kabinlerinin katında ---- */
