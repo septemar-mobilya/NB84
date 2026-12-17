@@ -2,6 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
+<meta name="septemar-surum" content="1797511993">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
 <script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
@@ -381,6 +382,20 @@ if (!veriDolu(VERI) && location.hostname.endsWith('github.io')) {
   } catch (e) { console.warn('önceki sürümden veri alınamadı', e); }
 }
 const ONIZLE = new URLSearchParams(location.search).has('onizle');
+/* Telefon eski sürümü önbellekten açmasın: sayfanın yayındaki sürümü kontrol edilir, farklıysa bir kez taze yüklenir */
+(async () => {
+  try {
+    if (location.protocol === 'file:' || new URLSearchParams(location.search).has('duzenle')) return;
+    const bu = document.querySelector('meta[name="septemar-surum"]')?.content; if (!bu) return;
+    const u = new URL(location.href); u.searchParams.set('_s', Date.now());
+    const t = await (await fetch(u.href, { cache: 'no-store' })).text();
+    const yeni = (t.match(/name="septemar-surum" content="(\d+)"/) || [])[1];
+    if (!yeni || yeni === bu) return;
+    const anahtar = 'septemarSurumYenile_' + yeni;
+    if (sessionStorage.getItem(anahtar)) return; sessionStorage.setItem(anahtar, '1');
+    const r = new URL(location.href); r.searchParams.set('_s', yeni); location.replace(r.href);
+  } catch (e) {}
+})();
 if (ONIZLE) { document.body.classList.add('onizleMod'); $('onizleme3d').closest('.kart').classList.add('onizKart'); try { if (parent !== window && parent.__septemarOnizVeri) VERI = JSON.parse(JSON.stringify(parent.__septemarOnizVeri)); } catch (e) {} }
 let TUM = tumHazirla(VERI), aktifTekne = baslangicTeknesi(TUM);
 VERI = TUM.tekneler[aktifTekne];
