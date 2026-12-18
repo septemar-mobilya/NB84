@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="septemar-surum" content="1797583064">
+<meta name="septemar-surum" content="1797583264">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
 <script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
@@ -1043,6 +1043,7 @@ function ledHesapla(sahne, cfg) {
       for (const v of [A, B, C]) { K.x0 = Math.min(K.x0, v.x); K.x1 = Math.max(K.x1, v.x); K.z0 = Math.min(K.z0, v.z); K.z1 = Math.max(K.z1, v.z); }
     }
   });
+  window.__ledKume = [...kume.values()];
   const bas = [], ust = [];
   for (const K of kume.values()) {
     K.y /= K.alan; const ex = K.x1 - K.x0, ez = K.z1 - K.z0, uz = Math.max(ex, ez), dr = Math.min(ex, ez);
