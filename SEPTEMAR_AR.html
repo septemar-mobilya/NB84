@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="septemar-surum" content="1797583515">
+<meta name="septemar-surum" content="1797583723">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
 <script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
@@ -1074,9 +1074,8 @@ function ledHesapla(sahne, cfg) {
     const tx = (en.q[0] - en.p[0]) / en.l, tz = (en.q[1] - en.p[1]) / en.l, ic = 0.03, kis = 0.03;
     const p = [en.p[0] - en.nx * ic + tx * kis, en.p[1] - en.nz * ic + tz * kis], q = [en.q[0] - en.nx * ic - tx * kis, en.q[1] - en.nz * ic - tz * kis];
     const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
-    if (seritler.some(s => Math.hypot(s.mx - mx, s.mz - mz) < 0.06 && Math.abs(s.y - U.y) < 0.05)) continue;   // aynı basamağın ikinci alt yüzü
-    seritler.push({ p, q, mx, mz, y: U.y - 0.006 });
-    if (L) {   // alttaki basamağın üstünde, ön kenarın izinden öne doğru sönen ışık
+    if (!seritler.some(s => Math.hypot(s.mx - mx, s.mz - mz) < 0.06 && Math.abs(s.y - U.y) < 0.05)) seritler.push({ p, q, mx, mz, y: U.y - 0.006 });   // aynı basamağın ikinci alt yüzü: tek şerit
+    if (L && !isiklar.some(s => Math.hypot((s.p[0] + s.q[0]) / 2 - (en.p[0] + en.q[0]) / 2, (s.p[1] + s.q[1]) / 2 - (en.p[1] + en.q[1]) / 2) < 0.08 && Math.abs(s.y - (ustu(L).y + 0.003)) < 0.05)) {   // alttaki basamağın üstünde, ön kenarın izinden öne doğru sönen ışık
       const T = ustu(L), d = Math.min(0.3, cfg.derinlik || 0.28);
       isiklar.push({ p: [en.p[0], en.p[1]], q: [en.q[0], en.q[1]], nx: en.nx, nz: en.nz, d, y: T.y + 0.003 });
     }
