@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="septemar-surum" content="1797583921">
+<meta name="septemar-surum" content="1797584129">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
 <script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
@@ -1053,7 +1053,7 @@ function ledHesapla(sahne, cfg) {
   }
   const komsu = (U, alt) => { let en = null, ed = 1e9; for (const L of bas) { if (L === U) continue; const dy = alt ? U.y - L.y : L.y - U.y; if (dy < 0.08 || dy > 0.32) continue;
     const d = Math.hypot(L.cx - U.cx, L.cz - U.cz); if (d < 0.1 || d > 0.8) continue; if (dy + d < ed) { ed = dy + d; en = L; } } return en; };
-  const ustu = L => ust.find(T => T.y > L.y && T.y - L.y < 0.1 && Math.hypot(T.cx - L.cx, T.cz - L.cz) < 0.15);
+  const ustu = L => { let en = null; for (const T of ust) if (T.y > L.y && T.y - L.y < 0.1 && Math.hypot(T.cx - L.cx, T.cz - L.cz) < 0.15 && (!en || T.y > en.y)) en = T; return en; };   // görünen (en üst) yüz
   // dışbükey zarf (2B)
   const zarf = pts => { const P = []; for (let i = 0; i < pts.length; i += 2) P.push([pts[i], pts[i + 1]]); P.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lo = [], hi = [];
@@ -1319,7 +1319,7 @@ async function arModelYukle(url) {
     adim = 'led'; let ledVeri = null; try { ledVeri = ledHesapla(model, kabin.led || (kabinBul(kabin.id) || {}).led); } catch (e) { console.warn('led', e); }
     adim = 'kapaklar'; hareketListe = hareketliBul(model);
     adim = 'birleştirme'; model = modeliHafiflet(model, hareketListe);
-    try { ledKur(model, ledVeri); window.__septemarLed = ledVeri; } catch (e) { console.warn('led', e); }
+    try { ledKur(model, ledVeri); window.__septemarLed = ledVeri && { serit: ledVeri.seritler.length, isik: ledVeri.isiklar.length }; } catch (e) { console.warn('led', e); }
     adim = 'son';
     for (const k in HAREKET) delete HAREKET[k];
     hareketListe.forEach(hareketParam); try { asansorKur(model, kabin.asansor || (kabinBul(kabin.id) || {}).asansor); } catch (e) { console.warn('asansör', e); } hareketKokleri.clear(); hareketKokleri.add(model); hareketUygula();
