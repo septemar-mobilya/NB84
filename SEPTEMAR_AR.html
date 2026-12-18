@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="septemar-surum" content="1797576309">
+<meta name="septemar-surum" content="1797576470">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
 <script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
@@ -594,6 +594,20 @@ function kaplamaKurallari(sahne, kurallar) {
       // yüzeyin yatay doğrultusu (eğrilerde ortalama teğet): damar bu yönde akar
       const aci = 0.5 * Math.atan2(2 * cxz, cxx - czz), sx = Math.cos(aci), sz = Math.sin(aci);
       const uv = new Float32Array(p.count * 2);
+      if (k.dikey && !g.index) {
+        // kemer: damar kemerin yolunu izler — ayaklarda dikey, üst bantta bant boyunca, köşede gönye (üçgen başına seçilir)
+        const B = new THREE.Box3().setFromObject(kok), ex = B.max.x - B.min.x, ez = B.max.z - B.min.z, enA = ez >= ex ? 2 : 0, boyA = 2 - enA;
+        const mn = enA === 2 ? B.min.z : B.min.x, mx = enA === 2 ? B.max.z : B.max.x;
+        for (let t = 0; t < p.count; t += 3) {
+          let cy = 0, ca = 0; for (let q = t; q < t + 3; q++) { cy += W[q * 3 + 1] / 3; ca += W[q * 3 + enA] / 3; }
+          const ust = (B.max.y - cy) < Math.min(ca - mn, mx - ca);
+          for (let q = t; q < t + 3; q++) {
+            const y = W[q * 3 + 1], a = W[q * 3 + enA], b = W[q * 3 + boyA], yatayYuz = Math.abs(Nw[q * 3 + 1]) >= 0.7;
+            if (yatayYuz || ust) { uv[q * 2] = a * T; uv[q * 2 + 1] = (yatayYuz ? b : y) * T; }   // bant: damar enine yönde (bant boyunca)
+            else { uv[q * 2] = y * T; uv[q * 2 + 1] = (Math.abs(Nw[q * 3 + enA]) > 0.7 ? b : a) * T; }   // ayak: damar dikey
+          }
+        }
+      } else
       for (let i = 0; i < p.count; i++) {
         const x = W[i * 3], y = W[i * 3 + 1], z = W[i * 3 + 2];
         if (Math.abs(Nw[i * 3 + 1]) >= 0.7) { if (k.dikey) { uv[i * 2] = z * T; uv[i * 2 + 1] = x * T; } else { uv[i * 2] = x * T; uv[i * 2 + 1] = z * T; } }   // üst/alt yüz (dikey: damar bandın enine)
