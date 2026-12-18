@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="septemar-surum" content="1797583723">
+<meta name="septemar-surum" content="1797583921">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
 <script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
@@ -1319,7 +1319,7 @@ async function arModelYukle(url) {
     adim = 'led'; let ledVeri = null; try { ledVeri = ledHesapla(model, kabin.led || (kabinBul(kabin.id) || {}).led); } catch (e) { console.warn('led', e); }
     adim = 'kapaklar'; hareketListe = hareketliBul(model);
     adim = 'birleştirme'; model = modeliHafiflet(model, hareketListe);
-    try { ledKur(model, ledVeri); window.__septemarLed = ledVeri && { serit: ledVeri.seritler.length, isik: ledVeri.isiklar.length }; } catch (e) { console.warn('led', e); }
+    try { ledKur(model, ledVeri); window.__septemarLed = ledVeri; } catch (e) { console.warn('led', e); }
     adim = 'son';
     for (const k in HAREKET) delete HAREKET[k];
     hareketListe.forEach(hareketParam); try { asansorKur(model, kabin.asansor || (kabinBul(kabin.id) || {}).asansor); } catch (e) { console.warn('asansör', e); } hareketKokleri.clear(); hareketKokleri.add(model); hareketUygula();
