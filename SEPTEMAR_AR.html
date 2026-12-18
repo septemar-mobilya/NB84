@@ -1009,7 +1009,14 @@ function hareketDugmeYazi() {
 // Ekrana dokunulan noktadan ışın: önündeki ilk kapak/çekmeceyi aç-kapat
 const _ray = new THREE.Raycaster();
 window.__septemar = { get HAREKET() { return HAREKET; }, get model() { return model; }, hareketAcKapa: id => hareketAcKapa(id),
-  // tanı: modelin verilen noktadan fotoğrafını çekip ekranda gösterir (konum/hedef: kabin koordinatı, m)
+  // tanı: ham GLB'de ekrandaki noktaya denk gelen parçanın adı (u,v: -1..1)
+  async sec(dosya, konum, hedef, noktalar, fov = 60, w = 1280, h = 800) {
+    if (!this._ham || this._hamAd !== dosya) { this._ham = await glbYukle(modelUrl(dosya)); this._ham.rotation.x = -Math.PI / 2; this._ham.updateMatrixWorld(true); this._hamAd = dosya; }
+    const cam = new THREE.PerspectiveCamera(fov, w / h, 0.02, 200); cam.position.set(...konum); cam.lookAt(new THREE.Vector3(...hedef)); cam.updateMatrixWorld(true);
+    const r = new THREE.Raycaster();
+    return noktalar.map(([u, v]) => { r.setFromCamera(new THREE.Vector2(u, v), cam); const x = r.intersectObject(this._ham, true)[0]; if (!x) return null; const ad = []; let o = x.object; while (o && ad.length < 4) { ad.push(o.name); o = o.parent; } return { mesafe: +x.distance.toFixed(3), malzeme: x.object.material.name, ad }; });
+  },
+ fotoğrafını çekip ekranda gösterir (konum/hedef: kabin koordinatı, m)
   foto(konum, hedef, fov = 60, w = 1280, h = 800) {
     if (!model) return 'model yok';
     const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(w, h, false); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
