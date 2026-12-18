@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="septemar-surum" content="1797582300">
+<meta name="septemar-surum" content="1797582468">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
 <script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
@@ -1055,7 +1055,9 @@ function ledHesapla(sahne, cfg) {
   const ust_ = L => ust.find(T => T.uzEks === L.uzEks && T.y > L.y && T.y - L.y < 0.1 && Math.abs(T.cx - L.cx) < 0.1 && Math.abs(T.cz - L.cz) < 0.1);
   const seritler = [], isiklar = [];
   for (const U of bas) {
+    if (!ust_(U)) continue;   // gerçek basamak: altı ve üstü olan plaka
     const L = komsu(U, true), Y = L ? null : komsu(U, false); if (!L && !Y) continue;
+    if (L) { const TL = ust_(L); if (!TL || U.y - TL.y < 0.06) continue; }
     const dr = U.drEks, ileri = Math.sign(L ? (dr === 'x' ? L.cx - U.cx : L.cz - U.cz) : -(dr === 'x' ? Y.cx - U.cx : Y.cz - U.cz)); if (!ileri) continue;
     const on = ileri > 0 ? (dr === 'x' ? U.x1 : U.z1) : (dr === 'x' ? U.x0 : U.z0), konum = on - ileri * 0.03;
     const uz = U.uzEks === 'x' ? U.x1 - U.x0 : U.z1 - U.z0, cu = U.uzEks === 'x' ? U.cx : U.cz;
