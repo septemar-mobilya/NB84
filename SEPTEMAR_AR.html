@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="septemar-surum" content="1797576141">
+<meta name="septemar-surum" content="1797576309">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
 <script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
@@ -597,7 +597,7 @@ function kaplamaKurallari(sahne, kurallar) {
       for (let i = 0; i < p.count; i++) {
         const x = W[i * 3], y = W[i * 3 + 1], z = W[i * 3 + 2];
         if (Math.abs(Nw[i * 3 + 1]) >= 0.7) { if (k.dikey) { uv[i * 2] = z * T; uv[i * 2 + 1] = x * T; } else { uv[i * 2] = x * T; uv[i * 2 + 1] = z * T; } }   // üst/alt yüz (dikey: damar bandın enine)
-        else if (k.dikey) { uv[i * 2] = (x * sx + z * sz) * T; uv[i * 2 + 1] = y * T; }   // dik yüz: damar dikey
+        else if (k.dikey) { uv[i * 2] = y * T; uv[i * 2 + 1] = (x * sx + z * sz) * T; }   // dik yüz: damar dikey (bu doku damarı u yönünde)
         else { uv[i * 2] = y * T; uv[i * 2 + 1] = (x * sx + z * sz) * T; }   // dik yüz: damar yatay
       }
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); o.geometry = g; o.material = mat; say++;
