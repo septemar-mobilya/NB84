@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="septemar-surum" content="1797571208">
+<meta name="septemar-surum" content="1797571690">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
 <script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
@@ -1016,7 +1016,7 @@ window.__septemar = { get HAREKET() { return HAREKET; }, get model() { return mo
     const r = new THREE.Raycaster();
     return noktalar.map(([u, v]) => { r.setFromCamera(new THREE.Vector2(u, v), cam); const x = r.intersectObject(this._ham, true)[0]; if (!x) return null; const ad = []; let o = x.object; while (o && ad.length < 4) { ad.push(o.name); o = o.parent; } return { mesafe: +x.distance.toFixed(3), malzeme: x.object.material.name, ad }; });
   },
- fotoğrafını çekip ekranda gösterir (konum/hedef: kabin koordinatı, m)
+  // tanı: modelin verilen noktadan fotoğrafını çekip ekranda gösterir (konum/hedef: kabin koordinatı, m)
   foto(konum, hedef, fov = 60, w = 1280, h = 800) {
     if (!model) return 'model yok';
     const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(w, h, false); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
