@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="septemar-surum" content="1797582868">
+<meta name="septemar-surum" content="1797583064">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
 <script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
@@ -1047,7 +1047,7 @@ function ledHesapla(sahne, cfg) {
   for (const K of kume.values()) {
     K.y /= K.alan; const ex = K.x1 - K.x0, ez = K.z1 - K.z0, uz = Math.max(ex, ez), dr = Math.min(ex, ez);
     if (K.alan < 0.1 || uz < 0.5 || uz > 1.6 || dr < 0.16 || dr > 0.55) continue;
-    if (K.alan / (ex * ez) < 0.75) continue;   // dönüş (üçgen) basamakları ve eğik parçalar
+    if (K.alan / (ex * ez) < 0.58) continue;   // dönüş (üçgen) basamakları ve eğik parçalar
     K.uzEks = ex >= ez ? 'x' : 'z'; K.drEks = K.uzEks === 'x' ? 'z' : 'x'; K.cx = (K.x0 + K.x1) / 2; K.cz = (K.z0 + K.z1) / 2;
     (K.yon < 0 ? bas : ust).push(K);
   }
