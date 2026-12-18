@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="septemar-surum" content="1797581168">
+<meta name="septemar-surum" content="1797581313">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
 <script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
@@ -1109,7 +1109,7 @@ function hareketDugmeYazi() {
 }
 // Ekrana dokunulan noktadan ışın: önündeki ilk kapak/çekmeceyi aç-kapat
 const _ray = new THREE.Raycaster();
-window.__septemar = { get HAREKET() { return HAREKET; }, get model() { return model; }, hareketAcKapa: id => hareketAcKapa(id),
+window.__septemar = { get HAREKET() { return HAREKET; }, get model() { return model; }, hareketAcKapa: id => hareketAcKapa(id), uygula: () => hareketUygula(),
   // tanı: ham GLB'de ekrandaki noktaya denk gelen parçanın adı (u,v: -1..1)
   async sec(dosya, konum, hedef, noktalar, fov = 60, w = 1280, h = 800) {
     if (!this._ham || this._hamAd !== dosya) { this._ham = await glbYukle(modelUrl(dosya)); this._ham.rotation.x = -Math.PI / 2; this._ham.updateMatrixWorld(true); this._hamAd = dosya; }
