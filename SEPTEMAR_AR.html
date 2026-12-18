@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="septemar-surum" content="1797572836">
+<meta name="septemar-surum" content="1797573276">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <!-- Variant Launch: iPhone'da AR'ı Apple'ın ARKit'iyle çalıştırır (iPhone'da sayfa Launch görüntüleyicisinde açılır) -->
 <script src="https://launchar.app/sdk/v1?key=MnGRoHibjCn1kv2VeDFpXP93Jz7hx7W2&redirect=true"></script>
@@ -1925,14 +1925,18 @@ function onizlemeKur(bb) {
     const sc = new THREE.Scene(); sc.environment = scene.environment;
     sc.add(new THREE.HemisphereLight(0xffffff, 0x667788, 0.9)); const d = new THREE.DirectionalLight(0xffffff, 1.2); d.position.set(2, 4, 3); sc.add(d);
     const cam = new THREE.PerspectiveCamera(38, 1, 0.05, 100);
-    const ctl = new OrbitControls(cam, r.domElement); ctl.autoRotate = true; ctl.autoRotateSpeed = 1.2; ctl.enableDamping = true; ctl.enablePan = false;
+    const ctl = new OrbitControls(cam, r.domElement); ctl.autoRotate = true; ctl.autoRotateSpeed = 1.2; ctl.enableDamping = true;
+    // sağ tuş sürükle → modeli kaydır (pan); telefonda iki parmakla
+    ctl.enablePan = true; ctl.screenSpacePanning = true; ctl.panSpeed = 1;
+    ctl.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    r.domElement.addEventListener('contextmenu', e => e.preventDefault());
     ctl.addEventListener('start', () => { ctl.autoRotate = false; clearTimeout(onz?.bekle); });
     ctl.addEventListener('end', () => { onz.bekle = setTimeout(() => ctl.autoRotate = true, 3000); });
     onz = { r, sc, cam, ctl, kopya: null, aktif: true, son: 0 };
     const boyut = () => { const w = kap.clientWidth, h = kap.clientHeight; if (w && h) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); } };
     new ResizeObserver(boyut).observe(kap); boyut();
     let bas = null;   // dokunma (sürükleme değil) → kapağı aç/kapat
-    r.domElement.addEventListener('pointerdown', e => { bas = { x: e.clientX, y: e.clientY }; });
+    r.domElement.addEventListener('pointerdown', e => { bas = e.button === 0 ? { x: e.clientX, y: e.clientY } : null; });
     r.domElement.addEventListener('pointerup', e => {
       if (!bas || Math.hypot(e.clientX - bas.x, e.clientY - bas.y) > 8) return; bas = null;
       const rc = r.domElement.getBoundingClientRect();
